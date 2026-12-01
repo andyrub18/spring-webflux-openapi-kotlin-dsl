@@ -10,8 +10,23 @@ they are listed under **Changed**.
 Nothing has been released yet; the first version will be 0.1.0. These are the changes for anyone who
 installed a build from this repository.
 
+### Added
+
+- Documented routes can use all of Spring's router DSL: `nest`, request predicates such as `accept(...)`,
+  `HEAD`, `OPTIONS`, `method(...)` and filters. A route in a nest is listed under its full path.
+
 ### Changed
 
+- Routes are documented in Spring's own `router { }` and `coRouter { }`: call `documents { }` on the line
+  after the route instead of `GET(...) documents { }`, and `documents(spec)` instead of
+  `GET(...).documents(spec)`. Import Spring's `router` or `coRouter` and
+  `io.github.andyrub18.openapi.webflux.documents`. The library's `router`, `coRouter`,
+  `DocumentedRouterDsl`, `DocumentedCoRouterDsl`, `RouteHandle`, `RouteDocStore` and `RouteKey` are
+  removed.
+- The document lists the documented routes of the application's `RouterFunction` beans, instead of every
+  route documented anywhere in the JVM.
+- A `documents { }` that doesn't follow a route, or a second one for the same route, fails the
+  application's startup.
 - Applications register one bean, `OpenApiFactory.bridge(mapper)`, which now adds examples too.
   `SchemaRegistrar`, `OpenApiFactory.schemaRegistrar()` and `ExampleRegistry` are removed: delete the
   `schemaRegistrar` bean.
