@@ -1,0 +1,245 @@
+# Spring WebFlux OpenAPI Kotlin DSL
+
+A Kotlin DSL for documenting Spring WebFlux functional endpoints with
+[springdoc-openapi](https://springdoc.org). Instead of stacking `@RouterOperation`, `@Operation`,
+`@ApiResponse`, `@Content` and `@Schema` annotations on a router bean, you describe each route where you
+declare it, and define request and response bodies once to reuse them across routes.
+
+> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and the springdoc
+> integration doesn't produce documentation yet. See [Status](#status).
+
+With annotations, one functional endpoint looks like this:
+
+```kotlin
+@Bean
+@RouterOperations(
+    RouterOperation(
+        path = "/api/orders", method = [RequestMethod.POST],
+        beanClass = OrderHandler::class, beanMethod = "create",
+        operation = Operation(
+            operationId = "createOrder", summary = "Create an order", tags = ["Orders"],
+            requestBody = RequestBody(
+                required = true,
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = CreateOrder::class),
+                    examples = [ExampleObject(name = "default", value = """{"item":"book","quantity":1}""")],
+                )],
+            ),
+            responses = [
+                ApiResponse(
+                    responseCode = "201", description = "Created",
+                    content = [Content(mediaType = "application/json", schema = Schema(implementation = Order::class))],
+                ),
+                ApiResponse(responseCode = "400", description = "Invalid input"),
+            ],
+        ),
+    ),
+)
+fun orderRoutes(handler: OrderHandler) = router {
+    POST("/api/orders", handler::create)
+}
+```
+
+With the DSL:
+
+```kotlin
+val createOrderBody = requestExample<CreateOrder> {
+    example("default") { value = CreateOrder(item = "book", quantity = 1) }
+}
+val orderBody = responseExample<Order> {}
+
+@Bean
+fun orderRoutes(handler: OrderHandler) = router {
+    POST("/api/orders", handler::create) documents {
+        operationId = "createOrder"
+        summary = "Create an order"
+        tags = listOf("Orders")
+        requestBody(createOrderBody)
+        response(HttpStatus.CREATED, orderBody, "Created")
+        response(HttpStatus.BAD_REQUEST) { description = "Invalid input" }
+    }
+}
+```
+
+The example is a real `CreateOrder`, checked by the compiler, not a JSON string, and `createOrderBody`
+can be reused by every route that accepts the same body.
+
+## Status
+
+What works: the DSL itself, which builds a description of each operation, and its tests.
+
+What doesn't work yet, and is being fixed:
+
+- Documented routes don't appear in `/v3/api-docs`. springdoc only lists a functional route when it
+  carries springdoc's own annotations or route attributes, and the library relies on a hook
+  (`RouterOperationCustomizer`) that springdoc doesn't call for other routes.
+- Adding body schemas fails with `IllegalArgumentException: Unrecognized Type`, and example values
+  aren't written as JSON.
+- `List<T>` bodies get the schema of a single `T`, and built-in types such as `String` get a `$ref` to a
+  schema that doesn't exist.
+- Two examples with the same name overwrite each other, even on different types.
+
+Not supported yet:
+
+- Path, query and header parameters, security requirements and response headers.
+- `nest`, request predicates such as `accept(...)`, filters, `HEAD` and `OPTIONS` in the documented
+  `router { }` and `coRouter { }`. Only `GET`, `POST`, `PUT`, `DELETE` and `PATCH` are available.
+
+## Requirements
+
+- Java 21 or later
+- Spring WebFlux 7 (provided by your application; built against Spring Framework 7.0.5)
+- springdoc-openapi 3, which means Spring Boot 4 (provided by your application; built against 3.0.1)
+
+`kotlin-reflect` and `jackson-module-kotlin` (Jackson 3) come in as dependencies.
+
+## Installation
+
+The library isn't on Maven Central yet. To try it, install it into your local Maven repository from a
+clone of this repository:
+
+```shell
+./gradlew publishToMavenLocal
+```
+
+Then, in your application's `build.gradle.kts`:
+
+```kotlin
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.github.andyrub18:spring-webflux-openapi-kotlin-dsl:0.1.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:3.0.1")
+}
+```
+
+## Usage
+
+### Register the springdoc beans
+
+```kotlin
+@Configuration
+class OpenApiConfig {
+    @Bean
+    fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+
+    @Bean
+    fun schemaRegistrar(mapper: JsonMapper): SchemaRegistrar = OpenApiFactory.schemaRegistrar(mapper)
+}
+```
+
+The mapper turns example values into JSON. Passing your application's Jackson 3 `JsonMapper` keeps its
+settings; without an argument, each bean creates its own.
+
+### Document routes
+
+Use this library's `router { }` or `coRouter { }` in place of Spring's, then add `documents { }` after a
+route:
+
+```kotlin
+import io.github.andyrub18.openapi.webflux.coRouter
+
+@Bean
+fun orderRoutes(handler: OrderHandler) = coRouter {
+    GET("/api/orders/{id}", handler::get) documents {
+        operationId = "getOrder"
+        summary = "Get an order"
+        description = "Returns the order, or 404 if there is none with this id."
+        tags = listOf("Orders")
+        response(HttpStatus.OK, orderBody)
+        response(HttpStatus.NOT_FOUND) { description = "No such order" }
+    }
+}
+```
+
+They have the same names as Spring's functions, so import them explicitly rather than with
+`org.springframework.web.reactive.function.server.*` and `io.github.andyrub18.openapi.webflux.*` together.
+
+### Request bodies
+
+Pass a reusable body, optionally with a description and whether it's required (it is by default):
+
+```kotlin
+requestBody(createOrderBody, description = "The order to create", required = true)
+```
+
+Or describe the body in place:
+
+```kotlin
+requestBody {
+    description = "The order to create"
+    json<CreateOrder> {
+        example("default") { value = CreateOrder(item = "book", quantity = 1) }
+    }
+}
+```
+
+### Responses
+
+The status is an `HttpStatus` or an `Int`. Give a body and a description directly, or use a block:
+
+```kotlin
+response(HttpStatus.OK, orderBody, "The order")
+response(404) { description = "No such order" }
+response(HttpStatus.OK) {
+    description = "The order"
+    content(orderBody)
+}
+```
+
+A response without a description is described by its status code.
+
+### Reusing bodies, examples, responses and operations
+
+`requestExample<T> { }` and `responseExample<T> { }` define a body once: its type, which becomes the
+schema, its media type (`application/json` unless you set `mediaType`) and any number of named examples.
+
+```kotlin
+val orderBody = responseExample<Order> {
+    example("paid") {
+        summary = "A paid order"
+        value = Order(id = 1, item = "book", status = OrderStatus.PAID)
+    }
+    example("cancelled") {
+        value = Order(id = 2, item = "pen", status = OrderStatus.CANCELLED)
+    }
+}
+```
+
+Generic types work: `responseExample<List<Order>> { }`. Each example is added once under
+`components/examples` and referenced from every operation that uses it.
+
+The `response(...)` and `operation { }` functions also work outside a route, so shared responses and
+whole operations can be defined once:
+
+```kotlin
+val notFound = response(HttpStatus.NOT_FOUND) { description = "No such order" }
+
+val getOrder = operation {
+    summary = "Get an order"
+    response(HttpStatus.OK, orderBody)
+    response(notFound)
+}
+
+coRouter {
+    GET("/api/orders/{id}", handler::get).documents(getOrder)
+}
+```
+
+## Changes and upgrading
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version and, for each, what to check when you
+upgrade.
+
+## Contributing
+
+Building, testing and the rules the code relies on are in [CONTRIBUTING.md](CONTRIBUTING.md). Bugs and
+ideas go in [GitHub issues](https://github.com/andyrub18/spring-webflux-openapi-kotlin-dsl/issues).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).

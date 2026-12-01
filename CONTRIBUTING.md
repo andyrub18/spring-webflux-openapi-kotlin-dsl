@@ -1,0 +1,111 @@
+# Contributing
+
+This guide covers building and testing the library, how it works inside, the rules the code relies
+on, and how changes are made. For what the library does and how to use it, see the
+[README](README.md).
+
+## Setup
+
+- **JDK**: Gradle runs on JDK 17 or later. The library compiles with a Java 21 toolchain, which Gradle
+  downloads if you don't have one installed.
+- **Proxy**: if your network needs one, put the `systemProp.http.*` and `systemProp.https.*` settings in
+  `~/.gradle/gradle.properties`, never in this repository's `gradle.properties`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `./gradlew test` | Run all tests |
+| `./gradlew test --tests 'io.github.andyrub18.openapi.dsl.OperationDslTest'` | Run one test class |
+| `./gradlew build` | Compile, test and package |
+| `./gradlew publishToMavenLocal` | Install into `~/.m2` to try the library from another project |
+
+## Layout
+
+| File | What's in it |
+| --- | --- |
+| `src/main/kotlin/dsl/OperationDsl.kt` | `operation { }` and the builder behind `documents { }`: the operation's fields, request body and responses |
+| `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
+| `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
+| `src/main/kotlin/dsl/ExampleDsl.kt` | `requestExample<T>`, `responseExample<T>` and `example(name) { }`; captures the body's Kotlin type with `typeOf<T>()` |
+| `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
+| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
+| `src/main/kotlin/webflux/DocumentedRouterDsl.kt`, `DocumentedCoRouterDsl.kt` | `router { }` and `coRouter { }`: wrap Spring's DSLs so that each route function returns a `RouteHandle` |
+| `src/main/kotlin/webflux/RouteHandle.kt` | `documents { }`: builds the route's `OperationSpec` and stores it |
+| `src/main/kotlin/webflux/RouteDocStore.kt` | Global map from HTTP method and path to `OperationSpec` |
+| `src/main/kotlin/registry/ExampleRegistry.kt` | Global map of named examples, filled by `example(name) { }` |
+| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `RouterOperationCustomizer`: finds a route's spec and applies it to the operation |
+| `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`) |
+| `src/main/kotlin/springdoc/SchemaRegistrar.kt` | springdoc `OpenApiCustomizer`: adds body schemas and named examples to `components` |
+| `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates the two beans above |
+| `src/main/kotlin/internal/KotlinTypeUtils.kt` | Turns a `KType` into a Jackson `JavaType`, and names schemas of generic types (`PageOfOrder`) |
+| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to `components` |
+| `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
+| `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
+
+`KotlinTypeUtilsTest`, `OpenApiIntegrationTest`, `RouterOperationBidgeTest` and `scalarIntegrationTest` are
+empty placeholders.
+
+Source directories follow the package structure without the common root `io.github.andyrub18.openapi`,
+as the Kotlin coding conventions recommend.
+
+## How a documented route becomes OpenAPI
+
+1. When Spring creates a router bean, this library's `router { }` runs Spring's router DSL through a
+   wrapper, `DocumentedRouterDsl` (`DocumentedCoRouterDsl` for `coRouter { }`). Each `POST(...)` registers
+   the route with Spring as usual, then returns a `RouteHandle` holding its method and path.
+2. `documents { }` runs its block right away, producing an immutable `OperationSpec`, and stores it in
+   `RouteDocStore` under the method and path. Bodies built with `requestExample` and `responseExample`
+   carry their Kotlin type and their examples. Each `example(name) { }` is also put into `ExampleRegistry`
+   as soon as it's defined, whether or not a route uses it.
+3. springdoc builds the document when `/v3/api-docs` is first requested. The design is that
+   `OpenApiBridge` is called for each functional route and applies its spec, with `$ref`s to schemas and
+   examples, and that `SchemaRegistrar` then adds to `components` the schema of every body type in
+   `RouteDocStore`, resolved through swagger-core's `ModelConverters`, and every example in
+   `ExampleRegistry`. This step doesn't work yet; the README's [Status](README.md#status) says why.
+
+## Rules the code relies on
+
+- **Spring and springdoc are provided by the application.** `spring-webflux` and
+  `springdoc-openapi-starter-common` are `compileOnly`. Don't make them `implementation` or `api`, and
+  don't depend on a springdoc UI starter outside the tests.
+- **The DSL doesn't know about springdoc.** `dsl/` and `model/` produce plain specs and must not import
+  swagger-core or springdoc types; only `springdoc/` converts specs into OpenAPI objects. That keeps the
+  DSL testable without Spring, and lets the springdoc side change without touching the API users write.
+- **swagger-core runs on Jackson 2; this library and Spring Boot 4 on Jackson 3.** springdoc 3.0.1 uses
+  swagger-core 2.2.41, built on `com.fasterxml.jackson`, and writes the document with swagger-core's
+  `Json.mapper()` (`Json31.mapper()` for OpenAPI 3.1). Never hand it `tools.jackson` objects: a
+  `tools.jackson` `JavaType` makes `ModelConverters` throw `Unrecognized Type`, and a `tools.jackson`
+  `JsonNode` used as an example value is written out as the node's internal properties. Pass a
+  `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers).
+  `SchemaRegistrar` breaks this rule today; fixing it is part of the work listed in the README's Status.
+- **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
+  class holding copies of its lists, so one spec can be shared by many routes.
+- **Mark every DSL builder with `@ApiDsl`.**
+- **Functions that capture a body's type stay `inline` with a `reified` type parameter**, so that
+  `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
+
+## Tests
+
+- Test what the DSL produces by calling `operation { }`, `requestExample<T> { }` and the other builders
+  directly, in `OperationDslTest`.
+- `ExampleRegistry` and `RouteDocStore` are global. A test that fills either clears it in `@BeforeTest`.
+- Test the springdoc side by running the customizers on a swagger-core `OpenAPI` object and checking the
+  JSON that `Json.mapper()` writes from it, since that's what springdoc serves. No Spring context needed.
+- A bug fix comes with a test that fails without the fix.
+
+## Making changes
+
+- Work on a branch named after the kind of change (`fix/...`, `feat/...`, `deps/...`, `perf/...`,
+  `cleanup/...`, `docs/...`) and open a pull request against `main`.
+- Keep each commit to one change, with a message that says what changed and why.
+- Follow the Kotlin official code style (`kotlin.code.style=official`, which IntelliJ's formatter applies):
+  lines of at most 120 characters. Leave no compiler or IDE warnings behind.
+- When user-visible behavior changes, update the README. Until 0.1.0 is released, `CHANGELOG.md` records
+  additions and changes to the API under **Unreleased**; fixing something that was never released only
+  updates the README's Status.
+
+## Releasing
+
+Not set up yet: publishing to Maven Central, with signing and complete POM metadata, will come with the
+build fixes. Credentials never go into this repository; they belong in `~/.gradle/gradle.properties`.
