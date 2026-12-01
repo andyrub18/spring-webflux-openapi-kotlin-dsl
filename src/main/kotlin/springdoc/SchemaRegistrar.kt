@@ -27,9 +27,18 @@ class SchemaRegistrar(
                 components.addExamples(name, Example().apply {
                     summary = spec.summary
                     description = spec.description
-                    value = spec.value?.let { objectMapper.valueToTree(it) }
+                    // Assigning null would still write "value": null
+                    spec.value?.let { value = jsonValue(it) }
                 })
             }
         }
     }
+
+    /**
+     * [value] as the maps, lists, strings, numbers and booleans its JSON is made of, as the application's
+     * mapper writes it, so the example looks like the application's responses: same property names, same
+     * date format. swagger-core, which runs on Jackson 2, writes these as they are, whereas a Jackson 3
+     * node would come out as its internal properties.
+     */
+    private fun jsonValue(value: Any): Any? = objectMapper.convertValue(value, Any::class.java)
 }
