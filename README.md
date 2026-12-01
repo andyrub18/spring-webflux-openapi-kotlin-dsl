@@ -70,10 +70,6 @@ can be reused by every route that accepts the same body.
 What works: the DSL, and documented routes in `/v3/api-docs` with their operation ID, summary,
 description, tags, responses, request and response bodies with their schemas, and named examples.
 
-What doesn't work yet, and is being fixed:
-
-- Two examples with the same name overwrite each other, even on different types.
-
 Not supported yet:
 
 - Path, query and header parameters, security requirements and response headers. A path such as
@@ -116,21 +112,21 @@ dependencies {
 
 ## Usage
 
-### Register the springdoc beans
+### Register the springdoc bean
 
 ```kotlin
 @Configuration
 class OpenApiConfig {
     @Bean
     fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
-
-    @Bean
-    fun schemaRegistrar(mapper: JsonMapper): SchemaRegistrar = OpenApiFactory.schemaRegistrar(mapper)
 }
 ```
 
+This one bean adds your documented routes, with the schemas and examples of their bodies, to the
+document springdoc serves.
+
 The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, so that
-examples have the same property names and date format as your responses; without an argument, each bean
+examples have the same property names and date format as your responses; without an argument, the bean
 creates a mapper with Jackson's defaults.
 
 ### Document routes
@@ -222,7 +218,11 @@ OpenAPI version springdoc serves (3.1 unless you set `springdoc.api-docs.version
 - `String`, numbers and other built-in types are written inline;
 - a generic class gets swagger-core's name for it: `Page<Order>` becomes `PageOrder`.
 
-Each example is added once under `components/examples` and referenced from every operation that uses it.
+An example's name must be unique within its body; a second `example("paid")` in the same block fails
+when the body is defined. Operations list each example under the name you gave it. The document holds an
+example once under `components/examples`, however many operations use it, and only if a documented route
+uses it. Examples on different bodies may share a name: each keeps its own value, the second being stored
+as `paid_2` under `components/examples`.
 
 The `response(...)` and `operation { }` functions also work outside a route, so shared responses and
 whole operations can be defined once:

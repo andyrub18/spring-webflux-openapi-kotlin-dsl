@@ -4,21 +4,18 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
- * Factory helpers for wiring OpenApiBridge into a Spring context.
+ * Creates the bean that adds documented routes to springdoc's OpenAPI document.
  *
  * Usage in a Spring Boot app:
  *
  *   @Bean
- *   fun openApiBridge(): OpenApiBridge = OpenApiFactory.bridge()
+ *   fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
  */
 object OpenApiFactory {
     /**
-     * Creates an OpenApiBridge with the provided ObjectMapper.
-     * Prefer passing your app's existing ObjectMapper bean for consistency.
+     * Creates an OpenApiBridge that writes example values with [objectMapper]. Pass the application's
+     * mapper, so that examples look like its responses.
      */
     fun bridge(objectMapper: ObjectMapper = jacksonObjectMapper()): OpenApiBridge =
         OpenApiBridge(objectMapper)
-
-    fun schemaRegistrar(objectMapper: ObjectMapper = jacksonObjectMapper()): SchemaRegistrar =
-        SchemaRegistrar(objectMapper)
 }

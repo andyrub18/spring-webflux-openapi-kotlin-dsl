@@ -17,7 +17,7 @@ released yet).
   is tested only once a test checks the JSON springdoc would serve. If none does, say so instead of
   calling the change tested.
 - Fix a bug by first writing a test that fails because of it: in `OperationDslTest` for what the DSL
-  builds, in `OpenApiBridgeTest` for what the customizers write into an `OpenAPI` object, and in
+  builds, in `OpenApiBridgeTest` for what `OpenApiBridge` writes into an `OpenAPI` object, and in
   `OpenApiIntegrationTest` when it depends on what springdoc itself does.
 - When a fix lands, remove its line from the README's **Status** in the same commit. When the API changes,
   update the README's usage and snippets, and add a line under **Unreleased** in `CHANGELOG.md`.

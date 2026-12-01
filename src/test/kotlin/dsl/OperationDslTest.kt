@@ -2,16 +2,10 @@ package io.github.andyrub18.openapi.dsl
 
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
-import io.github.andyrub18.openapi.registry.ExampleRegistry
 import org.springframework.http.HttpStatus
 import kotlin.test.*
 
 class OperationDslTest {
-
-    @BeforeTest
-    fun setUp() {
-        ExampleRegistry.clear()
-    }
 
     // ── operation { } scalar fields ───────────────────────────────────────────
 
@@ -167,50 +161,41 @@ class OperationDslTest {
         assertEquals("application/json", mediaType.mediaType)
     }
 
-    // ── ExampleRegistry ───────────────────────────────────────────────────────
+    @Test
+    fun `two examples with the same name in one body are rejected`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            responseExample<TestResponseDto> {
+                example("default") { value = TestResponseDto(1, "A") }
+                example("default") { value = TestResponseDto(2, "B") }
+            }
+        }
+        assertEquals("Example \"default\" is defined twice in this body", error.message)
+    }
+
+    // ── examples ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `example is registered in ExampleRegistry`() {
-        responseExample<TestResponseDto> {
+    fun `an example is kept in its body, with its name, summary and value`() {
+        val body = responseExample<TestResponseDto> {
             example("success") {
                 summary = "A success"
                 value = TestResponseDto(id = 1, name = "Test")
             }
         }
 
-        val registered = ExampleRegistry.get("success")
-        assertNotNull(registered)
-        assertEquals("success", registered.name)
-        assertEquals("A success", registered.summary)
-        assertIs<TestResponseDto>(registered.value)
-        assertEquals(1, registered.value.id)
+        val example = body.examples.single()
+        assertEquals("success", example.name)
+        assertEquals("A success", example.summary)
+        assertEquals(TestResponseDto(id = 1, name = "Test"), example.value)
     }
 
     @Test
-    fun `multiple examples from one responseExample block are all registered`() {
-        responseExample<TestResponseDto> {
+    fun `a body keeps its examples in the order they were defined`() {
+        val body = responseExample<TestResponseDto> {
             example("success") { value = TestResponseDto(1, "A") }
             example("another") { value = TestResponseDto(2, "B") }
         }
 
-        assertNotNull(ExampleRegistry.get("success"))
-        assertNotNull(ExampleRegistry.get("another"))
-    }
-
-    @Test
-    fun `ExampleSpec in MediaTypeSpec matches registered ExampleSpec`() {
-        val mediaType = responseExample<TestResponseDto> {
-            example("success") {
-                summary = "Summary"
-                value = TestResponseDto(id = 42, name = "Name")
-            }
-        }
-
-        val inMediaType = mediaType.examples.first()
-        val inRegistry = ExampleRegistry.get("success")!!
-
-        assertEquals(inMediaType.name, inRegistry.name)
-        assertEquals(inMediaType.summary, inRegistry.summary)
-        assertEquals(inMediaType.value, inRegistry.value)
+        assertEquals(listOf("success", "another"), body.examples.map { it.name })
     }
 }

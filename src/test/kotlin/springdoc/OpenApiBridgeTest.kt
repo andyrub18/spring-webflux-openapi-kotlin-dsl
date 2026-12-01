@@ -10,13 +10,14 @@ import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestPageDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
-import io.github.andyrub18.openapi.registry.ExampleRegistry
 import io.github.andyrub18.openapi.webflux.RouteDocStore
 import io.github.andyrub18.openapi.webflux.RouteHandle
 import io.swagger.v3.core.util.Json
 import io.swagger.v3.core.util.Json31
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.SpecVersion
+import io.swagger.v3.oas.models.Components
+import io.swagger.v3.oas.models.examples.Example
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.PathItem
 import io.swagger.v3.oas.models.Paths
@@ -44,18 +45,16 @@ class OpenApiBridgeTest {
     @BeforeTest
     fun setUp() {
         RouteDocStore.clear()
-        ExampleRegistry.clear()
         // springdoc clears its per-thread schema cache after each document; these tests run outside it
         SpringDocAnnotationsUtils.clearCache(null)
     }
 
     /**
-     * Runs both customizers on [openApi], as springdoc does, given the application's [mapper], and
+     * Runs the library's customizer on [openApi], as springdoc does, given the application's [mapper], and
      * returns the JSON swagger-core writes, with the mapper springdoc uses for the document's OpenAPI version.
      */
     private fun customise(openApi: OpenAPI = OpenAPI(), mapper: ObjectMapper = jacksonObjectMapper()): JsonNode {
         OpenApiBridge(mapper).customise(openApi)
-        SchemaRegistrar(mapper).customise(openApi)
         val writer = if (openApi.specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
         return writer.readTree(writer.writeValueAsString(openApi))
     }
@@ -330,5 +329,90 @@ class OpenApiBridgeTest {
 
         assertEquals("To be written", example.path("summary").asText())
         assertFalse(example.has("value"), example.toString())
+    }
+
+    // ── example names ─────────────────────────────────────────────────────────
+
+    /** The example the operation's [mediaType] lists under [name], followed to `components/examples`. */
+    private fun JsonNode.example(document: JsonNode, name: String, mediaType: String = "application/json") =
+        path("content").path(mediaType).path("examples").path(name).resolveIn(document)
+
+    @Test
+    fun `two different examples with the same name each keep their own value`() {
+        RouteHandle(HttpMethod.GET, "/orders/{id}") documents {
+            response(HttpStatus.OK, responseExample<TestResponseDto> {
+                example("default") { value = TestResponseDto(1, "book") }
+            })
+        }
+        RouteHandle(HttpMethod.POST, "/customers") documents {
+            requestBody(requestExample<TestRequestDto> {
+                example("default") { value = TestRequestDto("Alice") }
+            })
+        }
+
+        val document = customise()
+        val paths = document.path("paths")
+
+        val order = paths.path("/orders/{id}").path("get").path("responses").path("200").example(document, "default")
+        assertEquals("""{"id":1,"name":"book"}""", order.path("value").toString())
+        val customer = paths.path("/customers").path("post").path("requestBody").example(document, "default")
+        assertEquals("""{"name":"Alice"}""", customer.path("value").toString())
+        assertEquals(listOf("default", "default_2"), document.path("components").path("examples").names())
+    }
+
+    @Test
+    fun `an example used by several routes is added once`() {
+        val body = responseExample<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
+        RouteHandle(HttpMethod.GET, "/orders/{id}") documents { response(HttpStatus.OK, body) }
+        RouteHandle(HttpMethod.PUT, "/orders/{id}") documents { response(HttpStatus.OK, body) }
+
+        val document = customise()
+        val pathItem = document.path("paths").path("/orders/{id}")
+
+        assertEquals(listOf("book"), document.path("components").path("examples").names())
+        for (method in listOf("get", "put")) {
+            val reference = pathItem.path(method).path("responses").path("200")
+                .path("content").path("application/json").path("examples").path("book")
+            assertEquals("#/components/examples/book", reference.path("\$ref").asText(), method)
+        }
+    }
+
+    @Test
+    fun `equal examples defined separately are added once`() {
+        for (path in listOf("/a", "/b")) {
+            val body = responseExample<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
+            RouteHandle(HttpMethod.GET, path) documents { response(HttpStatus.OK, body) }
+        }
+
+        assertEquals(listOf("book"), customise().path("components").path("examples").names())
+    }
+
+    @Test
+    fun `an example no documented route uses is not in the document`() {
+        responseExample<TestResponseDto> { example("unused") { value = TestResponseDto(9, "unused") } }
+        RouteHandle(HttpMethod.GET, "/orders") documents { summary = "List orders" }
+
+        val document = customise()
+
+        assertFalse(document.path("components").path("examples").has("unused"), document.toString())
+    }
+
+    @Test
+    fun `an example already in components is kept, and the route's gets another key`() {
+        val openApi = OpenAPI().components(
+            Components().addExamples("default", Example().summary("Written elsewhere").value("elsewhere")),
+        )
+        RouteHandle(HttpMethod.GET, "/orders/{id}") documents {
+            response(HttpStatus.OK, responseExample<TestResponseDto> {
+                example("default") { value = TestResponseDto(1, "book") }
+            })
+        }
+
+        val document = customise(openApi)
+        val examples = document.path("components").path("examples")
+
+        assertEquals("Written elsewhere", examples.path("default").path("summary").asText())
+        val response = document.path("paths").path("/orders/{id}").path("get").path("responses").path("200")
+        assertEquals("""{"id":1,"name":"book"}""", response.example(document, "default").path("value").toString())
     }
 }

@@ -11,9 +11,9 @@ fun JsonNode.names(): List<String> = fieldNames().asSequence().toList()
 fun JsonNode.contentSchema(mediaType: String = "application/json"): JsonNode =
     path("content").path(mediaType).path("schema")
 
-/** The component schema a `{"$ref": "#/components/schemas/..."}` node points to, in [document]. */
+/** What a `{"$ref": "#/components/..."}` node points to in [document]: a schema, an example... */
 fun JsonNode.resolveIn(document: JsonNode): JsonNode =
-    document.path("components").path("schemas").path(path("\$ref").asText().removePrefix(SCHEMA_REF_PREFIX))
+    path("\$ref").asText().removePrefix("#/").split("/").fold(document) { node, segment -> node.path(segment) }
 
 /** Every `$ref` to a component schema in [document] that names no schema in `components`. */
 fun danglingSchemaRefs(document: JsonNode): List<String> {
