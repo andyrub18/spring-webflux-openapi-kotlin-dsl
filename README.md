@@ -5,8 +5,8 @@ A Kotlin DSL for documenting Spring WebFlux functional endpoints with
 `@ApiResponse`, `@Content` and `@Schema` annotations on a router bean, you describe each route where you
 declare it, and define request and response bodies once to reuse them across routes.
 
-> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and the springdoc
-> integration doesn't produce documentation yet. See [Status](#status).
+> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and routes with a request
+> or response body can't be documented yet. See [Status](#status).
 
 With annotations, one functional endpoint looks like this:
 
@@ -67,24 +67,26 @@ can be reused by every route that accepts the same body.
 
 ## Status
 
-What works: the DSL itself, which builds a description of each operation, and its tests.
+What works: the DSL, and documented routes in `/v3/api-docs` with their operation ID, summary,
+description, tags and responses, as long as no request or response has a body.
 
 What doesn't work yet, and is being fixed:
 
-- Documented routes don't appear in `/v3/api-docs`. springdoc only lists a functional route when it
-  carries springdoc's own annotations or route attributes, and the library relies on a hook
-  (`RouterOperationCustomizer`) that springdoc doesn't call for other routes.
-- Adding body schemas fails with `IllegalArgumentException: Unrecognized Type`, and example values
-  aren't written as JSON.
+- As soon as a documented route has a request or response body, `/v3/api-docs` fails: adding the body's
+  schema throws `IllegalArgumentException: Unrecognized Type`. Example values aren't written as JSON
+  either.
 - `List<T>` bodies get the schema of a single `T`, and built-in types such as `String` get a `$ref` to a
   schema that doesn't exist.
 - Two examples with the same name overwrite each other, even on different types.
 
 Not supported yet:
 
-- Path, query and header parameters, security requirements and response headers.
+- Path, query and header parameters, security requirements and response headers. A path such as
+  `/orders/{id}` is listed without its `id` parameter.
 - `nest`, request predicates such as `accept(...)`, filters, `HEAD` and `OPTIONS` in the documented
   `router { }` and `coRouter { }`. Only `GET`, `POST`, `PUT`, `DELETE` and `PATCH` are available.
+- `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
+  runs a group's own customizers, not the library's.
 
 ## Requirements
 
@@ -159,6 +161,10 @@ fun orderRoutes(handler: OrderHandler) = coRouter {
 They have the same names as Spring's functions, so import them explicitly rather than with
 `org.springframework.web.reactive.function.server.*` and `io.github.andyrub18.openapi.webflux.*` together.
 
+Routes appear in the document in the order you declare them. A path variable with a pattern, such as
+`{id:\d+}`, or a catch-all such as `{*path}`, appears as `{id}` or `{path}`. If springdoc already
+documents a route, from its own annotations, what you write in `documents { }` is applied on top.
+
 ### Request bodies
 
 Pass a reusable body, optionally with a description and whether it's required (it is by default):
@@ -191,7 +197,8 @@ response(HttpStatus.OK) {
 }
 ```
 
-A response without a description is described by its status code.
+A response without a description is described by its status code. An operation without any response
+gets `200` with the description `OK`, since OpenAPI requires at least one.
 
 ### Reusing bodies, examples, responses and operations
 

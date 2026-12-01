@@ -40,6 +40,8 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
     testImplementation("org.springdoc:springdoc-openapi-starter-webflux-scalar:$springdocVersion")
+    // A real server for the end-to-end test; same Spring Boot as springdoc 3.0.1 brings in
+    testImplementation("org.springframework.boot:spring-boot-reactor-netty:4.0.1")
     // Same Reactor as spring-webflux 7.0.5 (reactor-core 3.8.3)
     testImplementation(platform("io.projectreactor:reactor-bom:2025.0.3"))
     testImplementation("io.projectreactor:reactor-test")
