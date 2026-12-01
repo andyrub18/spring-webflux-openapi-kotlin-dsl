@@ -11,6 +11,7 @@ import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestPageDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
+import io.github.andyrub18.openapi.fixtures.TestStatus
 import io.github.andyrub18.openapi.webflux.documents
 import io.swagger.v3.core.util.Json
 import io.swagger.v3.core.util.Json31
@@ -37,6 +38,8 @@ import tools.jackson.databind.PropertyNamingStrategies
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -177,6 +180,139 @@ class OpenApiBridgeTest {
         }
 
         assertContains(error.message.orEmpty(), "QUERY route, /orders/search")
+    }
+
+    // ── parameters ────────────────────────────────────────────────────────────
+
+    /** The parameters of the [method] operation on [path], as JSON. */
+    private fun JsonNode.parameters(path: String, method: String = "get"): String =
+        path("paths").path(path).path(method).path("parameters").toString()
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `every variable in a route's path is a required string path parameter`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/countries/{code:[A-Z]{2}}/cities/{city}") {}
+        documented(HttpMethod.GET, "/files/{*path}") {}
+
+        val document = customise(openApi(version))
+
+        assertEquals(
+            """[{"name":"code","in":"path","required":true,"schema":{"type":"string"}},""" +
+                """{"name":"city","in":"path","required":true,"schema":{"type":"string"}}]""",
+            document.parameters("/countries/{code}/cities/{city}"),
+        )
+        assertEquals(
+            """[{"name":"path","in":"path","required":true,"schema":{"type":"string"}}]""",
+            document.parameters("/files/{path}"),
+        )
+    }
+
+    @Test
+    fun `the variables of the nests a route is in are path parameters too`() {
+        routers += router {
+            "/orders/{orderId}".nest {
+                GET("/lines/{line}") { ServerResponse.ok().build() }
+                documents { pathParameter<Int>("line") }
+            }
+        }
+
+        val document = customise()
+
+        assertEquals(
+            """[{"name":"orderId","in":"path","required":true,"schema":{"type":"string"}},""" +
+                """{"name":"line","in":"path","required":true,"schema":{"type":"integer","format":"int32"}}]""",
+            document.parameters("/orders/{orderId}/lines/{line}"),
+        )
+    }
+
+    @Test
+    fun `a route without variables or declared parameters has no parameters`() {
+        documented(HttpMethod.GET, "/orders") {}
+
+        val get = customise().path("paths").path("/orders").path("get")
+
+        assertFalse(get.has("parameters"), get.toString())
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `a declared parameter's type becomes its schema, inline`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/orders/{id}") {
+            pathParameter<UUID>("id")
+            queryParameter<LocalDate?>("since")
+            queryParameter<TestStatus?>("status")
+            queryParameter<List<TestStatus>?>("statuses")
+            headerParameter<Long>("X-Tenant")
+            cookieParameter<Boolean?>("beta")
+        }
+
+        val document = customise(openApi(version))
+
+        assertEquals(
+            """[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},""" +
+                """{"name":"since","in":"query","schema":{"type":"string","format":"date"}},""" +
+                """{"name":"status","in":"query","schema":{"type":"string","enum":["OPEN","PAID"]}},""" +
+                """{"name":"statuses","in":"query",""" +
+                """"schema":{"type":"array","items":{"type":"string","enum":["OPEN","PAID"]}}},""" +
+                """{"name":"X-Tenant","in":"header","required":true,"schema":{"type":"integer","format":"int64"}},""" +
+                """{"name":"beta","in":"cookie","schema":{"type":"boolean"}}]""",
+            document.parameters("/orders/{id}"),
+        )
+        assertFalse(document.path("components").has("schemas"), document.path("components").toString())
+    }
+
+    @Test
+    fun `a parameter's description, deprecation and example are written, the example by the application's mapper`() {
+        documented(HttpMethod.GET, "/orders") {
+            queryParameter<LocalDate?>("since") {
+                description = "Only orders placed since this day"
+                example = LocalDate.of(2026, 12, 1)
+                deprecated = true
+            }
+            queryParameter<TestStatus?>("status") { example = TestStatus.PAID }
+        }
+
+        assertEquals(
+            """[{"name":"since","in":"query","description":"Only orders placed since this day","deprecated":true,""" +
+                """"schema":{"type":"string","format":"date"},"example":"2026-12-01"},""" +
+                """{"name":"status","in":"query","schema":{"type":"string","enum":["OPEN","PAID"]},""" +
+                """"example":"PAID"}]""",
+            customise().parameters("/orders"),
+        )
+    }
+
+    @Test
+    fun `path parameters come in the path's order, then the others in the order they were declared`() {
+        documented(HttpMethod.GET, "/a/{first}/b/{second}") {
+            queryParameter<String?>("q")
+            pathParameter<Int>("second")
+            headerParameter<String?>("X-Trace")
+        }
+
+        val names = customise().path("paths").path("/a/{first}/b/{second}").path("get").path("parameters")
+            .map { it.path("name").asText() }
+
+        assertEquals(listOf("first", "second", "q", "X-Trace"), names)
+    }
+
+    @Test
+    fun `parameters springdoc already has are kept, unless a declared one has the same name and location`() {
+        val existing = Operation()
+            .addParametersItem(Parameter().name("id").`in`("path").required(true).description("From an annotation"))
+            .addParametersItem(Parameter().name("fromAnnotation").`in`("query"))
+            .addParametersItem(Parameter().name("X-Trace").`in`("header").description("Old"))
+        val openApi = OpenAPI().paths(Paths().addPathItem("/orders/{id}", PathItem().get(existing)))
+        documented(HttpMethod.GET, "/orders/{id}") {
+            headerParameter<String?>("x-trace") { description = "New" }
+            queryParameter<Int?>("page")
+        }
+
+        val parameters = customise(openApi).path("paths").path("/orders/{id}").path("get").path("parameters")
+
+        assertEquals(
+            listOf("id" to "From an annotation", "fromAnnotation" to "", "x-trace" to "New", "page" to ""),
+            parameters.map { it.path("name").asText() to it.path("description").asText() },
+        )
     }
 
     // ── body schemas, in OpenAPI 3.0 and 3.1 ─────────────────────────────────

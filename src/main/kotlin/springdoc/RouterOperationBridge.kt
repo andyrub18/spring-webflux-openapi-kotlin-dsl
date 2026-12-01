@@ -4,6 +4,8 @@ import io.github.andyrub18.openapi.internal.MappingUtils
 import io.github.andyrub18.openapi.model.ExampleSpec
 import io.github.andyrub18.openapi.model.MediaTypeSpec
 import io.github.andyrub18.openapi.model.OperationSpec
+import io.github.andyrub18.openapi.model.ParameterLocation
+import io.github.andyrub18.openapi.model.ParameterSpec
 import io.github.andyrub18.openapi.model.RequestBodySpec
 import io.github.andyrub18.openapi.model.ResponseSpec
 import io.swagger.v3.oas.models.Components
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.models.examples.Example
 import io.swagger.v3.oas.models.media.Content
 import io.swagger.v3.oas.models.media.MediaType
 import io.swagger.v3.oas.models.media.Schema
+import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.parameters.RequestBody
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
@@ -20,24 +23,32 @@ import org.springdoc.core.utils.SpringDocAnnotationsUtils
 import tools.jackson.databind.ObjectMapper
 import kotlin.reflect.KType
 import kotlin.reflect.jvm.javaType
+import kotlin.reflect.typeOf
 
 /**
  * Converts DSL OperationSpec into SpringDoc/Swagger OpenAPI model objects, within the [OpenAPI] document
  * the operation belongs to.
  *
- * The schemas of bodies are resolved by springdoc: the classes they use are added to the document's
- * `components`, in its OpenAPI version. Examples are added to `components/examples`, their values
- * written as JSON by the application's [objectMapper].
+ * The schemas of bodies and parameters are resolved by springdoc: the classes they use are added to the
+ * document's `components`, in its OpenAPI version. Examples are added to `components/examples`, their values
+ * written as JSON by the application's [objectMapper], as are the examples of parameters.
  */
 class RouterOperationBridge(
     private val objectMapper: ObjectMapper
 ) {
 
-    fun applyToOperation(operation: Operation, spec: OperationSpec, openApi: OpenAPI) {
+    /**
+     * Applies [spec] to [operation], the operation of a route whose path has the variables [pathVariables],
+     * in order.
+     */
+    fun applyToOperation(operation: Operation, spec: OperationSpec, pathVariables: List<String>, openApi: OpenAPI) {
         spec.operationId?.let { operation.operationId = it }
         spec.summary?.let { operation.summary = it }
         spec.description?.let { operation.description = it }
         if (spec.tags.isNotEmpty()) operation.tags = spec.tags.toMutableList()
+
+        val parameters = parameters(operation.parameters.orEmpty(), spec.parameters, pathVariables, openApi)
+        if (parameters.isNotEmpty()) operation.parameters = parameters
 
         spec.requestBody?.let {
             operation.requestBody = mapRequestBody(it, openApi)
@@ -51,6 +62,50 @@ class RouterOperationBridge(
             operation.responses = apiResponses
         }
     }
+
+    /**
+     * The operation's parameters: one for each path variable, in the path's order, then those [existing]
+     * already had, then the [declared] ones in the order they were declared. A path variable's parameter is
+     * the declared one, else the existing one, else a required string; a declared parameter replaces an
+     * existing one with the same name and location.
+     */
+    private fun parameters(
+        existing: List<Parameter>,
+        declared: List<ParameterSpec>,
+        pathVariables: List<String>,
+        openApi: OpenAPI,
+    ): MutableList<Parameter> {
+        val path = pathVariables.map { variable ->
+            declared.find { it.location == ParameterLocation.PATH && it.name == variable }
+                ?.let { mapParameter(it, openApi) }
+                ?: existing.find { it.isAt(ParameterLocation.PATH, variable) }
+                ?: Parameter().name(variable).`in`(ParameterLocation.PATH.openApiName).required(true)
+                    .schema(schemaOf(typeOf<String>(), openApi))
+        }
+        val others = declared.filter { it.location != ParameterLocation.PATH }
+        val kept = existing.filter { parameter ->
+            pathVariables.none { parameter.isAt(ParameterLocation.PATH, it) } &&
+                others.none { parameter.isAt(it.location, it.name) }
+        }
+        return (path + kept + others.map { mapParameter(it, openApi) }).toMutableList()
+    }
+
+    private fun mapParameter(spec: ParameterSpec, openApi: OpenAPI): Parameter =
+        Parameter().apply {
+            name = spec.name
+            `in` = spec.location.openApiName
+            // Absent means optional; assigning false would still write "required": false
+            if (spec.required) required = true
+            description = spec.description
+            if (spec.deprecated) deprecated = true
+            schema = schemaOf(spec.kotlinType, openApi)
+            spec.example?.let { example = jsonValue(it) }
+        }
+
+    /** Whether this parameter is [name] in [location]; HTTP header names ignore case. */
+    private fun Parameter.isAt(location: ParameterLocation, name: String): Boolean =
+        `in` == location.openApiName &&
+            this.name.equals(name, ignoreCase = location == ParameterLocation.HEADER)
 
     private fun mapRequestBody(spec: RequestBodySpec, openApi: OpenAPI): RequestBody =
         RequestBody().apply {
@@ -84,7 +139,7 @@ class RouterOperationBridge(
         }
 
     /**
-     * The schema of a body of type [kType], resolved by springdoc as it resolves its own: a `$ref` for a
+     * The schema of a body or parameter of type [kType], resolved by springdoc as it resolves its own: a `$ref` for a
      * class, whose schema is added to `components` with those of the classes it uses, and an inline
      * schema for arrays, maps and built-in types such as `String`. Null if springdoc can't resolve it,
      * which it logs.
@@ -126,3 +181,6 @@ class RouterOperationBridge(
      */
     private fun jsonValue(value: Any): Any? = objectMapper.convertValue(value, Any::class.java)
 }
+
+/** The location's name in OpenAPI's `in` field: `path`, `query`, `header` or `cookie`. */
+private val ParameterLocation.openApiName: String get() = name.lowercase()

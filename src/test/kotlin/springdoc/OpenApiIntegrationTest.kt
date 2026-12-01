@@ -8,6 +8,7 @@ import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
+import io.github.andyrub18.openapi.fixtures.TestStatus
 import io.github.andyrub18.openapi.webflux.documents
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -29,6 +30,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -51,6 +53,11 @@ class OpenApiIntegrationTest {
                 operationId = "getOrder"
                 summary = "Get an order"
                 tags = listOf("Orders")
+                pathParameter<Long>("id") {
+                    description = "The order's id"
+                    example = 42
+                }
+                headerParameter<UUID>("X-Request-Id")
                 response(HttpStatus.OK) { description = "The order" }
                 response(HttpStatus.NOT_FOUND) { description = "No such order" }
             }
@@ -74,6 +81,7 @@ class OpenApiIntegrationTest {
             GET("/orders") { ServerResponse.ok().build() }
             documents {
                 operationId = "listOrders"
+                queryParameter<List<TestStatus>?>("status") { description = "Only orders with these statuses" }
                 response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
                     example("default") { value = listOf(TestResponseDto(1, "book")) }
                 })
@@ -230,6 +238,30 @@ class OpenApiIntegrationTest {
 
         val note = paths.path("/orders/{id}/note").path("get").path("responses").path("200").contentSchema("text/plain")
         assertEquals("string", note.path("type").asText())
+    }
+
+    @Test
+    fun `every variable in a path has a path parameter`() {
+        assertEquals(emptyList(), missingPathParameters(document))
+    }
+
+    @Test
+    fun `declared parameters are served with their schema, and undeclared path variables as strings`() {
+        val get = paths.path("/orders/{id}").path("get").path("parameters")
+        assertEquals(
+            """[{"name":"id","in":"path","description":"The order's id","required":true,""" +
+                """"schema":{"type":"integer","format":"int64"},"example":42},""" +
+                """{"name":"X-Request-Id","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]""",
+            get.toString(),
+        )
+        val delete = paths.path("/orders/{id}").path("delete").path("parameters")
+        assertEquals("""[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}]""", delete.toString())
+        val list = paths.path("/orders").path("get").path("parameters")
+        assertEquals(
+            """[{"name":"status","in":"query","description":"Only orders with these statuses",""" +
+                """"schema":{"type":"array","items":{"type":"string","enum":["OPEN","PAID"]}}}]""",
+            list.toString(),
+        )
     }
 
     @Test

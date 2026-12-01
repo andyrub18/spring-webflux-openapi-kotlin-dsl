@@ -228,6 +228,39 @@ class DocumentedRoutesTest {
     }
 
     @Test
+    fun `a declared path parameter that isn't in the route's path fails when the routes are read`() {
+        val routes = router {
+            "/orders/{id}".nest {
+                GET("/lines") { ServerResponse.ok().build() }
+                documents { pathParameter<Long>("orderId") }
+            }
+        }
+
+        val error = assertFailsWith<IllegalStateException> { routes.documentedRoutes() }
+
+        assertEquals(
+            "documents { } declares pathParameter \"orderId\", but the route's path, /orders/{id}/lines, " +
+                "has no {orderId}",
+            error.message,
+        )
+    }
+
+    @Test
+    fun `a declared path parameter may be a variable of the route's nest`() {
+        val routes = router {
+            "/orders/{id}".nest {
+                GET("/lines") { ServerResponse.ok().build() }
+                documents {
+                    operationId = "listLines"
+                    pathParameter<Long>("id")
+                }
+            }
+        }
+
+        assertEquals(listOf("GET /orders/{id}/lines listLines"), routes.listed())
+    }
+
+    @Test
     fun `a documented route that matches every HTTP method fails when the routes are read`() {
         val routes = router {
             path("/orders") { ServerResponse.ok().build() }

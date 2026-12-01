@@ -59,7 +59,7 @@ class OpenApiBridge(
             val method = operationMethod(route)
             val operation = pathItem.readOperationsMap()[method]
                 ?: Operation().also { pathItem.operation(method, it) }
-            bridge.applyToOperation(operation, route.spec, openApi)
+            bridge.applyToOperation(operation, route.spec, MappingUtils.pathVariables(route.path), openApi)
             // OpenAPI requires at least one response per operation
             if (operation.responses.isNullOrEmpty()) {
                 operation.responses = ApiResponses().addApiResponse("200", ApiResponse().description("OK"))

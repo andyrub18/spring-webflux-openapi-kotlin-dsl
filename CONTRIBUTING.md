@@ -27,19 +27,20 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/dsl/OperationDsl.kt` | `operation { }` and the builder behind `documents { }`: the operation's fields, request body and responses |
 | `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
 | `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
+| `src/main/kotlin/dsl/ParameterDsl.kt` | `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, which build reusable parameters; captures the parameter's Kotlin type with `typeOf<T>()`, required unless nullable |
 | `src/main/kotlin/dsl/ExampleDsl.kt` | `requestExample<T>`, `responseExample<T>` and `example(name) { }`; captures the body's Kotlin type with `typeOf<T>()` |
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
-| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
+| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
 | `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
 | `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, the one bean applications register: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it; checks at startup that each `documents { }` follows a route |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`), with bodies' schemas resolved by springdoc and examples added to `components/examples` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge` |
-| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, and turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`) |
+| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/webflux/DocumentedRoutesTest.kt` | Which routes are read from a router, under which method and path, and how a misplaced `documents { }` fails; no Spring context needed |
 | `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
-| `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere |
+| `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere, path variables without a path parameter |
 | `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
 
@@ -56,7 +57,8 @@ as the Kotlin coding conventions recommend.
    route declared. Bodies built with `requestExample` and `responseExample` carry their Kotlin type and
    their examples.
 2. Once the application's singletons are created, `OpenApiBridge`, a `SmartInitializingSingleton`, reads
-   the routes, so that a `documents { }` that follows something other than a route fails the startup.
+   the routes, so that a `documents { }` that follows something other than a route, or declares a path
+   parameter its route's path doesn't have, fails the startup.
 3. springdoc builds the document when `/v3/api-docs` is first requested, then caches it. It lists no
    functional route of ours itself; at the end it runs the `OpenApiCustomizer` beans, among them this
    library's `OpenApiBridge`. It walks the application's `RouterFunction` beans with Spring's
@@ -68,6 +70,11 @@ as the Kotlin coding conventions recommend.
    `RouterOperationBridge` turns the spec into an `Operation`:
    - Each body's schema comes from springdoc's `SpringDocAnnotationsUtils.extractSchema`, which also adds
      to `components` the schemas it refers to.
+   - Each variable of the route's path gets a path parameter: the declared one, else the one springdoc
+     already has, else a required string. They come first, in the path's order, then the parameters
+     springdoc already has, then the other declared ones, each replacing one springdoc has with the same
+     name and location. A parameter's schema comes from `extractSchema` too, and its example goes through
+     the application's mapper.
    - Each example is added to `components/examples` under its name, or `name_2`, `name_3`... if a
      different example already has that key; an equal example already there is reused. The media type
      lists it under its name, with a `$ref` to that key. Its value goes through the application's mapper
@@ -102,7 +109,10 @@ as the Kotlin coding conventions recommend.
   `tools.jackson` `JavaType` makes `ModelConverters` throw `Unrecognized Type`, and a `tools.jackson`
   `JsonNode` used as an example value is written out as the node's internal properties. Pass a
   `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers).
-- **Body schemas come from springdoc.** Resolve a body's type with
+- **Every path variable has a path parameter.** OpenAPI requires one for each `{…}` in a path, and
+  springdoc adds none for functional routes, so `RouterOperationBridge` adds those the route doesn't
+  declare. `OpenApiIntegrationTest` checks the served document for missing ones.
+- **Body and parameter schemas come from springdoc.** Resolve a body's or parameter's type with
   `SpringDocAnnotationsUtils.extractSchema`, passing the document's `components` and `specVersion`, as
   springdoc does for the operations it adds itself (Spring Data REST, Spring Cloud Function). That gives
   the schemas springdoc would build for a controller, with the model converters the application
@@ -115,7 +125,7 @@ as the Kotlin coding conventions recommend.
 - **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
   class holding copies of its lists, so one spec can be shared by many routes.
 - **Mark every DSL builder with `@ApiDsl`.**
-- **Functions that capture a body's type stay `inline` with a `reified` type parameter**, so that
+- **Functions that capture a body's or parameter's type stay `inline` with a `reified` type parameter**, so that
   `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
 
 ## Tests
