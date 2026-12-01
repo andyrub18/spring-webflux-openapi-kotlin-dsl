@@ -32,19 +32,20 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
 | `src/main/kotlin/webflux/DocumentedRouterDsl.kt`, `DocumentedCoRouterDsl.kt` | `router { }` and `coRouter { }`: wrap Spring's DSLs so that each route function returns a `RouteHandle` |
 | `src/main/kotlin/webflux/RouteHandle.kt` | `documents { }`: builds the route's `OperationSpec` and stores it |
-| `src/main/kotlin/webflux/RouteDocStore.kt` | Global map from HTTP method and path to `OperationSpec` |
+| `src/main/kotlin/webflux/RouteDocStore.kt` | Global map from HTTP method and path to `OperationSpec`, in the order routes were declared |
 | `src/main/kotlin/registry/ExampleRegistry.kt` | Global map of named examples, filled by `example(name) { }` |
-| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `RouterOperationCustomizer`: finds a route's spec and applies it to the operation |
+| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`: writes each documented route into `paths`, on top of any operation springdoc already has for it |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`) |
 | `src/main/kotlin/springdoc/SchemaRegistrar.kt` | springdoc `OpenApiCustomizer`: adds body schemas and named examples to `components` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates the two beans above |
 | `src/main/kotlin/internal/KotlinTypeUtils.kt` | Turns a `KType` into a Jackson `JavaType`, and names schemas of generic types (`PageOfOrder`) |
-| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to `components` |
+| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to `components`, and turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`) |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
+| `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
+| `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
 
-`KotlinTypeUtilsTest`, `OpenApiIntegrationTest`, `RouterOperationBidgeTest` and `scalarIntegrationTest` are
-empty placeholders.
+`KotlinTypeUtilsTest`, `RouterOperationBidgeTest` and `scalarIntegrationTest` are empty placeholders.
 
 Source directories follow the package structure without the common root `io.github.andyrub18.openapi`,
 as the Kotlin coding conventions recommend.
@@ -58,17 +59,28 @@ as the Kotlin coding conventions recommend.
    `RouteDocStore` under the method and path. Bodies built with `requestExample` and `responseExample`
    carry their Kotlin type and their examples. Each `example(name) { }` is also put into `ExampleRegistry`
    as soon as it's defined, whether or not a route uses it.
-3. springdoc builds the document when `/v3/api-docs` is first requested. The design is that
-   `OpenApiBridge` is called for each functional route and applies its spec, with `$ref`s to schemas and
-   examples, and that `SchemaRegistrar` then adds to `components` the schema of every body type in
-   `RouteDocStore`, resolved through swagger-core's `ModelConverters`, and every example in
-   `ExampleRegistry`. This step doesn't work yet; the README's [Status](README.md#status) says why.
+3. springdoc builds the document when `/v3/api-docs` is first requested, then caches it. It lists no
+   functional route of ours itself; at the end it runs the `OpenApiCustomizer` beans, and two of them are
+   this library's:
+   - `OpenApiBridge` writes every route in `RouteDocStore` into `paths`, converting its Spring path pattern
+     into an OpenAPI path template. `RouterOperationBridge` turns the spec into an `Operation`, with
+     `$ref`s to the bodies' schemas and to the examples. If springdoc already has an operation for that
+     method and path, the spec is applied on top of it.
+   - `SchemaRegistrar` adds to `components` the schema of every body type in `RouteDocStore`, resolved
+     through swagger-core's `ModelConverters`, and every example in `ExampleRegistry`. This part doesn't
+     work yet; the README's [Status](README.md#status) says why.
 
 ## Rules the code relies on
 
 - **Spring and springdoc are provided by the application.** `spring-webflux` and
   `springdoc-openapi-starter-common` are `compileOnly`. Don't make them `implementation` or `api`, and
   don't depend on a springdoc UI starter outside the tests.
+- **Routes reach the document through `OpenApiCustomizer`s.** springdoc lists a functional route only
+  when its router bean carries springdoc's `@RouterOperation` annotations or the route has springdoc's
+  operation attribute, and calls a `RouterOperationCustomizer` only for routes with a handler bean and
+  method, so neither reaches routes documented with this DSL. springdoc runs `OpenApiCustomizer`s after it has built its paths and removed
+  broken `$ref`s, and caches the result, so what they add is served as it is. A plain `OpenApiCustomizer`
+  bean runs for the default document only, not for `GroupedOpenApi` groups.
 - **The DSL doesn't know about springdoc.** `dsl/` and `model/` produce plain specs and must not import
   swagger-core or springdoc types; only `springdoc/` converts specs into OpenAPI objects. That keeps the
   DSL testable without Spring, and lets the springdoc side change without touching the API users write.
@@ -91,7 +103,11 @@ as the Kotlin coding conventions recommend.
   directly, in `OperationDslTest`.
 - `ExampleRegistry` and `RouteDocStore` are global. A test that fills either clears it in `@BeforeTest`.
 - Test the springdoc side by running the customizers on a swagger-core `OpenAPI` object and checking the
-  JSON that `Json.mapper()` writes from it, since that's what springdoc serves. No Spring context needed.
+  JSON that `Json.mapper()` writes from it, since that's what springdoc serves. No Spring context needed;
+  `OpenApiBridgeTest` does this.
+- When the behavior depends on springdoc itself (which hooks it calls, in what order, what it does with
+  the result), add a case to `OpenApiIntegrationTest`, which reads the document a running application
+  serves. It starts one application for the whole class, so add routes to its `DocumentedApp`.
 - A bug fix comes with a test that fails without the fix.
 
 ## Making changes
