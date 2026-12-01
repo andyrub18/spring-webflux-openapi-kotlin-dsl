@@ -3,10 +3,11 @@ package io.github.andyrub18.openapi.springdoc
 import com.fasterxml.jackson.databind.JsonNode
 import io.github.andyrub18.openapi.dsl.requestExample
 import io.github.andyrub18.openapi.dsl.responseExample
+import io.github.andyrub18.openapi.fixtures.TestCustomerDto
+import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
-import io.github.andyrub18.openapi.registry.ExampleRegistry
 import io.github.andyrub18.openapi.webflux.RouteDocStore
 import io.github.andyrub18.openapi.webflux.coRouter
 import io.github.andyrub18.openapi.webflux.router
@@ -60,11 +61,17 @@ class OpenApiIntegrationTest {
                         value = TestRequestDto(name = "book")
                     }
                 })
-                response(HttpStatus.OK, responseExample<TestOrderDto> {})
+                response(HttpStatus.OK, responseExample<TestOrderDto> {
+                    example("default") {
+                        value = TestOrderDto(1, TestCustomerDto("Alice"), listOf(TestLineDto("book", 1)))
+                    }
+                })
             }
             GET("/orders") { ServerResponse.ok().build() } documents {
                 operationId = "listOrders"
-                response(HttpStatus.OK, responseExample<List<TestResponseDto>> {})
+                response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
+                    example("default") { value = listOf(TestResponseDto(1, "book")) }
+                })
             }
             GET("/orders/{id}/note") { ServerResponse.ok().build() } documents {
                 operationId = "getOrderNote"
@@ -81,9 +88,6 @@ class OpenApiIntegrationTest {
 
         @Bean
         fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
-
-        @Bean
-        fun schemaRegistrar(mapper: JsonMapper): SchemaRegistrar = OpenApiFactory.schemaRegistrar(mapper)
     }
 
     private lateinit var context: ConfigurableApplicationContext
@@ -93,7 +97,6 @@ class OpenApiIntegrationTest {
     @BeforeAll
     fun start() {
         RouteDocStore.clear()
-        ExampleRegistry.clear()
         context = SpringApplicationBuilder(DocumentedApp::class.java)
             .properties("server.port=0", "spring.main.banner-mode=off")
             .run()
@@ -176,5 +179,18 @@ class OpenApiIntegrationTest {
         val reference = paths.path("/orders").path("post").path("requestBody")
             .path("content").path("application/json").path("examples").path("newOrder")
         assertEquals("#/components/examples/newOrder", reference.path("\$ref").asText())
+    }
+
+    @Test
+    fun `examples with the same name on different bodies each keep their own value`() {
+        fun example(operation: JsonNode) = operation.path("responses").path("200")
+            .path("content").path("application/json").path("examples").path("default").resolveIn(document)
+
+        assertEquals(
+            """{"id":1,"customer":{"name":"Alice"},"lines":[{"item":"book","quantity":1}]}""",
+            example(paths.path("/orders").path("post")).path("value").toString(),
+        )
+        val list = example(paths.path("/orders").path("get"))
+        assertEquals("""[{"id":1,"name":"book"}]""", list.path("value").toString())
     }
 }

@@ -12,12 +12,13 @@ import org.springdoc.core.customizers.OpenApiCustomizer
 import tools.jackson.databind.ObjectMapper
 
 /**
- * Adds every route documented with `documents { }` to the OpenAPI document.
+ * Adds every route documented with `documents { }` to the OpenAPI document, with the schemas and examples
+ * of its bodies. It's the only bean an application registers.
  *
  * springdoc lists a functional route only when it carries springdoc's own annotations or route
  * attributes, so this customizer writes the paths itself. springdoc runs it after building the rest of
  * the document. When springdoc already has an operation for a route, the route's description is applied
- * on top of it.
+ * on top of it. Example values are written as JSON by [objectMapper], the application's mapper.
  */
 class OpenApiBridge(
     objectMapper: ObjectMapper

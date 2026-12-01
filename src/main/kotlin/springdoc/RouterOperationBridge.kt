@@ -22,11 +22,12 @@ import kotlin.reflect.KType
 import kotlin.reflect.jvm.javaType
 
 /**
- * Converts DSL OperationSpec into SpringDoc/Swagger OpenAPI model objects.
- * Requires an ObjectMapper to serialize example values to JsonNode.
+ * Converts DSL OperationSpec into SpringDoc/Swagger OpenAPI model objects, within the [OpenAPI] document
+ * the operation belongs to.
  *
- * The schemas of bodies are resolved by springdoc, into the [OpenAPI] document the operation belongs to:
- * the classes they use are added to its `components`, in its OpenAPI version.
+ * The schemas of bodies are resolved by springdoc: the classes they use are added to the document's
+ * `components`, in its OpenAPI version. Examples are added to `components/examples`, their values
+ * written as JSON by the application's [objectMapper].
  */
 class RouterOperationBridge(
     private val objectMapper: ObjectMapper
@@ -76,13 +77,9 @@ class RouterOperationBridge(
     private fun mapMediaType(spec: MediaTypeSpec, openApi: OpenAPI): MediaType =
         MediaType().apply {
             spec.kotlinType?.let { schema = schemaOf(it, openApi) }
-            if (spec.examples.isNotEmpty()) {
-                spec.examples.forEach { exampleSpec ->
-                    // Use $ref to components/examples for reuse
-                    addExamples(exampleSpec.name, Example().apply {
-                        `$ref` = MappingUtils.exampleRef(exampleSpec.name)
-                    })
-                }
+            spec.examples.forEach { example ->
+                val key = addToComponents(example, openApi)
+                addExamples(example.name, Example().apply { `$ref` = MappingUtils.exampleRef(key) })
             }
         }
 
@@ -97,11 +94,35 @@ class RouterOperationBridge(
         return SpringDocAnnotationsUtils.extractSchema(components, kType.javaType, null, null, openApi.specVersion)
     }
 
+    /**
+     * Adds [spec] to `components/examples`, unless an equal example is already there, and returns its key:
+     * the example's name, or `name_2`, `name_3`... when a different example already has the name. So the
+     * same example used by several operations is added once, and examples that share a name, on different
+     * bodies or written by something else, each keep their own value.
+     */
+    private fun addToComponents(spec: ExampleSpec, openApi: OpenAPI): String {
+        val components = openApi.components ?: Components().also { openApi.components = it }
+        val example = mapExample(spec)
+        val key = generateSequence(1) { it + 1 }
+            .map { n -> if (n == 1) spec.name else "${spec.name}_$n" }
+            .first { candidate -> components.examples?.get(candidate).let { it == null || it == example } }
+        if (components.examples?.get(key) == null) components.addExamples(key, example)
+        return key
+    }
+
     private fun mapExample(spec: ExampleSpec): Example =
         Example().apply {
             summary = spec.summary
             description = spec.description
-            // Convert Kotlin object → JsonNode so Swagger UI renders it correctly
-            value = spec.value?.let { objectMapper.valueToTree(it) }
+            // Assigning null would still write "value": null
+            spec.value?.let { value = jsonValue(it) }
         }
+
+    /**
+     * [value] as the maps, lists, strings, numbers and booleans its JSON is made of, as the application's
+     * mapper writes it, so the example looks like the application's responses: same property names, same
+     * date format. swagger-core, which runs on Jackson 2, writes these as they are, whereas a Jackson 3
+     * node would come out as its internal properties.
+     */
+    private fun jsonValue(value: Any): Any? = objectMapper.convertValue(value, Any::class.java)
 }

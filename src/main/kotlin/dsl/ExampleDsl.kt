@@ -2,7 +2,6 @@ package io.github.andyrub18.openapi.dsl
 
 import io.github.andyrub18.openapi.model.ExampleSpec
 import io.github.andyrub18.openapi.model.MediaTypeSpec
-import io.github.andyrub18.openapi.registry.ExampleRegistry
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
@@ -32,10 +31,13 @@ class MediaTypeBuilder<T: Any> @PublishedApi internal constructor(
 
     private val examples = mutableListOf<ExampleSpec>()
 
+    /**
+     * Adds an example named [name], unique within this body. Operations list it under that name; the
+     * document holds it once under `components/examples`, however many operations use it.
+     */
     fun example(name: String, block: ExampleBuilder.() -> Unit) {
-        val spec = ExampleBuilder(name).apply(block).build()
-        ExampleRegistry.register(name, spec)   // ← register for $ref reuse
-        examples += spec
+        require(examples.none { it.name == name }) { "Example \"$name\" is defined twice in this body" }
+        examples += ExampleBuilder(name).apply(block).build()
     }
 
     fun build(): MediaTypeSpec =
