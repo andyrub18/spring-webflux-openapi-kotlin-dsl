@@ -2,3 +2,9 @@ package io.github.andyrub18.openapi.fixtures
 
 data class TestRequestDto(val name: String)
 data class TestResponseDto(val id: Int, val name: String)
+
+data class TestCustomerDto(val name: String)
+data class TestLineDto(val item: String, val quantity: Int)
+data class TestOrderDto(val id: Int, val customer: TestCustomerDto, val lines: List<TestLineDto>)
+
+data class TestPageDto<T>(val items: List<T>, val total: Int)

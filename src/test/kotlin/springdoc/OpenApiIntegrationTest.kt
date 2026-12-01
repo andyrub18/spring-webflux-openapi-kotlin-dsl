@@ -1,5 +1,11 @@
 package io.github.andyrub18.openapi.springdoc
 
+import com.fasterxml.jackson.databind.JsonNode
+import io.github.andyrub18.openapi.dsl.requestExample
+import io.github.andyrub18.openapi.dsl.responseExample
+import io.github.andyrub18.openapi.fixtures.TestOrderDto
+import io.github.andyrub18.openapi.fixtures.TestRequestDto
+import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.registry.ExampleRegistry
 import io.github.andyrub18.openapi.webflux.RouteDocStore
 import io.github.andyrub18.openapi.webflux.coRouter
@@ -15,7 +21,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.buildAndAwait
-import tools.jackson.databind.JsonNode
+import io.swagger.v3.core.util.Json
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
@@ -46,6 +52,19 @@ class OpenApiIntegrationTest {
             DELETE("/orders/{id}") { ServerResponse.noContent().build() } documents {
                 operationId = "deleteOrder"
             }
+            POST("/orders") { ServerResponse.ok().build() } documents {
+                operationId = "createOrder"
+                requestBody(requestExample<TestRequestDto> {})
+                response(HttpStatus.OK, responseExample<TestOrderDto> {})
+            }
+            GET("/orders") { ServerResponse.ok().build() } documents {
+                operationId = "listOrders"
+                response(HttpStatus.OK, responseExample<List<TestResponseDto>> {})
+            }
+            GET("/orders/{id}/note") { ServerResponse.ok().build() } documents {
+                operationId = "getOrderNote"
+                response(HttpStatus.OK, responseExample<String> { mediaType = "text/plain" })
+            }
         }
 
         @Bean
@@ -63,7 +82,8 @@ class OpenApiIntegrationTest {
     }
 
     private lateinit var context: ConfigurableApplicationContext
-    private lateinit var paths: JsonNode
+    private lateinit var document: JsonNode
+    private val paths get() = document.path("paths")
 
     @BeforeAll
     fun start() {
@@ -78,7 +98,7 @@ class OpenApiIntegrationTest {
             HttpResponse.BodyHandlers.ofString(),
         )
         assertEquals(200, response.statusCode(), response.body())
-        paths = JsonMapper.builder().build().readTree(response.body()).path("paths")
+        document = Json.mapper().readTree(response.body())
     }
 
     @AfterAll
@@ -90,22 +110,55 @@ class OpenApiIntegrationTest {
     @Test
     fun `a documented route is in the served document`() {
         val get = paths.path("/orders/{id}").path("get")
-        assertEquals("getOrder", get.path("operationId").asString())
-        assertEquals("Get an order", get.path("summary").asString())
-        assertEquals("Orders", get.path("tags").path(0).asString())
-        assertEquals("The order", get.path("responses").path("200").path("description").asString())
-        assertEquals("No such order", get.path("responses").path("404").path("description").asString())
+        assertEquals("getOrder", get.path("operationId").asText())
+        assertEquals("Get an order", get.path("summary").asText())
+        assertEquals("Orders", get.path("tags").path(0).asText())
+        assertEquals("The order", get.path("responses").path("200").path("description").asText())
+        assertEquals("No such order", get.path("responses").path("404").path("description").asText())
     }
 
     @Test
     fun `two methods on one path are both in the document`() {
         val pathItem = paths.path("/orders/{id}")
         assertTrue(pathItem.has("get"), pathItem.toString())
-        assertEquals("deleteOrder", pathItem.path("delete").path("operationId").asString())
+        assertEquals("deleteOrder", pathItem.path("delete").path("operationId").asText())
     }
 
     @Test
     fun `a route documented in coRouter is in the document`() {
-        assertEquals("createInvoice", paths.path("/invoices").path("post").path("operationId").asString())
+        assertEquals("createInvoice", paths.path("/invoices").path("post").path("operationId").asText())
+    }
+
+    @Test
+    fun `the document is OpenAPI 3_1, springdoc's default`() {
+        assertEquals("3.1.0", document.path("openapi").asText())
+    }
+
+    @Test
+    fun `a class body refers to its schema, which components holds with the classes it uses`() {
+        val post = paths.path("/orders").path("post")
+
+        val request = post.path("requestBody").contentSchema()
+        assertEquals("#/components/schemas/TestRequestDto", request.path("\$ref").asText())
+        assertEquals("string", request.resolveIn(document).path("properties").path("name").path("type").asText())
+        val response = post.path("responses").path("200").contentSchema()
+        assertEquals("#/components/schemas/TestOrderDto", response.path("\$ref").asText())
+        val schemas = document.path("components").path("schemas")
+        assertTrue(schemas.has("TestCustomerDto") && schemas.has("TestLineDto"), schemas.names().toString())
+    }
+
+    @Test
+    fun `a List body is an array, and a String body an inline string`() {
+        val list = paths.path("/orders").path("get").path("responses").path("200").contentSchema()
+        assertEquals("array", list.path("type").asText())
+        assertEquals("#/components/schemas/TestResponseDto", list.path("items").path("\$ref").asText())
+
+        val note = paths.path("/orders/{id}/note").path("get").path("responses").path("200").contentSchema("text/plain")
+        assertEquals("string", note.path("type").asText())
+    }
+
+    @Test
+    fun `every schema reference in the document resolves`() {
+        assertEquals(emptyList(), danglingSchemaRefs(document))
     }
 }

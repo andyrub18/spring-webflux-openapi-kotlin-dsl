@@ -38,6 +38,8 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin:$jacksonVersion")
 
     testImplementation(kotlin("test"))
+    // Versioned by the JUnit BOM that kotlin("test") brings in, so it matches the JUnit it runs on
+    testImplementation("org.junit.jupiter:junit-jupiter-params")
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
     testImplementation("org.springdoc:springdoc-openapi-starter-webflux-scalar:$springdocVersion")
     // A real server for the end-to-end test; same Spring Boot as springdoc 3.0.1 brings in
