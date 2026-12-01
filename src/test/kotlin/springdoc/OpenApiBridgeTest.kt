@@ -3,6 +3,9 @@ package io.github.andyrub18.openapi.springdoc
 import com.fasterxml.jackson.databind.JsonNode
 import io.github.andyrub18.openapi.dsl.requestExample
 import io.github.andyrub18.openapi.dsl.responseExample
+import io.github.andyrub18.openapi.fixtures.TestCustomerDto
+import io.github.andyrub18.openapi.fixtures.TestEventDto
+import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestPageDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
@@ -25,7 +28,11 @@ import org.junit.jupiter.params.provider.EnumSource
 import org.springdoc.core.utils.SpringDocAnnotationsUtils
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.PropertyNamingStrategies
+import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,14 +50,14 @@ class OpenApiBridgeTest {
     }
 
     /**
-     * Runs both customizers on [openApi], as springdoc does, and returns the JSON swagger-core writes,
-     * with the mapper springdoc uses for the document's OpenAPI version.
+     * Runs both customizers on [openApi], as springdoc does, given the application's [mapper], and
+     * returns the JSON swagger-core writes, with the mapper springdoc uses for the document's OpenAPI version.
      */
-    private fun customise(openApi: OpenAPI = OpenAPI()): JsonNode {
-        OpenApiBridge(jacksonObjectMapper()).customise(openApi)
-        SchemaRegistrar(jacksonObjectMapper()).customise(openApi)
-        val mapper = if (openApi.specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
-        return mapper.readTree(mapper.writeValueAsString(openApi))
+    private fun customise(openApi: OpenAPI = OpenAPI(), mapper: ObjectMapper = jacksonObjectMapper()): JsonNode {
+        OpenApiBridge(mapper).customise(openApi)
+        SchemaRegistrar(mapper).customise(openApi)
+        val writer = if (openApi.specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
+        return writer.readTree(writer.writeValueAsString(openApi))
     }
 
     private fun openApi(version: SpecVersion): OpenAPI =
@@ -238,5 +245,90 @@ class OpenApiBridgeTest {
         val document = customise()
 
         assertEquals(listOf("TestResponseDto"), document.path("components").path("schemas").names())
+    }
+
+    // ── examples, in OpenAPI 3.0 and 3.1 ─────────────────────────────────────
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `an example's value is written as the JSON of the object`(version: SpecVersion) {
+        RouteHandle(HttpMethod.GET, "/orders/{id}") documents {
+            response(HttpStatus.OK, responseExample<TestResponseDto> {
+                example("found") {
+                    summary = "An order"
+                    description = "The order with id 1"
+                    value = TestResponseDto(id = 1, name = "book")
+                }
+            })
+        }
+
+        val document = customise(openApi(version))
+        val example = document.path("components").path("examples").path("found")
+
+        assertEquals("""{"id":1,"name":"book"}""", example.path("value").toString())
+        assertEquals("An order", example.path("summary").asText())
+        assertEquals("The order with id 1", example.path("description").asText())
+        val reference = document.path("paths").path("/orders/{id}").path("get").path("responses").path("200")
+            .path("content").path("application/json").path("examples").path("found")
+        assertEquals("#/components/examples/found", reference.path("\$ref").asText())
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `nested objects, lists and strings are written as JSON`(version: SpecVersion) {
+        RouteHandle(HttpMethod.POST, "/orders") documents {
+            requestBody(requestExample<TestOrderDto> {
+                example("order") {
+                    value = TestOrderDto(1, TestCustomerDto("Alice"), listOf(TestLineDto("book", 2)))
+                }
+            })
+            response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
+                example("orders") { value = listOf(TestResponseDto(1, "book"), TestResponseDto(2, "pen")) }
+            })
+            response(HttpStatus.ACCEPTED, responseExample<String> {
+                mediaType = "text/plain"
+                example("accepted") { value = "queued" }
+            })
+        }
+
+        val examples = customise(openApi(version)).path("components").path("examples")
+
+        assertEquals(
+            """{"id":1,"customer":{"name":"Alice"},"lines":[{"item":"book","quantity":2}]}""",
+            examples.path("order").path("value").toString(),
+        )
+        assertEquals(
+            """[{"id":1,"name":"book"},{"id":2,"name":"pen"}]""",
+            examples.path("orders").path("value").toString(),
+        )
+        assertEquals("\"queued\"", examples.path("accepted").path("value").toString())
+    }
+
+    @Test
+    fun `an example is written with the application's mapper settings`() {
+        val snakeCase = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()
+        RouteHandle(HttpMethod.GET, "/events/{id}") documents {
+            response(HttpStatus.OK, responseExample<TestEventDto> {
+                example("event") { value = TestEventDto("created", Instant.parse("2026-12-01T10:15:30Z")) }
+            })
+        }
+
+        val value = customise(mapper = snakeCase).path("components").path("examples").path("event").path("value")
+
+        assertEquals("""{"event_name":"created","occurred_at":"2026-12-01T10:15:30Z"}""", value.toString())
+    }
+
+    @Test
+    fun `an example without a value has no value`() {
+        RouteHandle(HttpMethod.GET, "/orders") documents {
+            response(HttpStatus.OK, responseExample<TestResponseDto> {
+                example("placeholder") { summary = "To be written" }
+            })
+        }
+
+        val example = customise().path("components").path("examples").path("placeholder")
+
+        assertEquals("To be written", example.path("summary").asText())
+        assertFalse(example.has("value"), example.toString())
     }
 }

@@ -54,7 +54,12 @@ class OpenApiIntegrationTest {
             }
             POST("/orders") { ServerResponse.ok().build() } documents {
                 operationId = "createOrder"
-                requestBody(requestExample<TestRequestDto> {})
+                requestBody(requestExample<TestRequestDto> {
+                    example("newOrder") {
+                        summary = "A new order"
+                        value = TestRequestDto(name = "book")
+                    }
+                })
                 response(HttpStatus.OK, responseExample<TestOrderDto> {})
             }
             GET("/orders") { ServerResponse.ok().build() } documents {
@@ -160,5 +165,16 @@ class OpenApiIntegrationTest {
     @Test
     fun `every schema reference in the document resolves`() {
         assertEquals(emptyList(), danglingSchemaRefs(document))
+    }
+
+    @Test
+    fun `an example's value is served as JSON, written by the application's mapper`() {
+        val example = document.path("components").path("examples").path("newOrder")
+        assertEquals("""{"name":"book"}""", example.path("value").toString())
+        assertEquals("A new order", example.path("summary").asText())
+
+        val reference = paths.path("/orders").path("post").path("requestBody")
+            .path("content").path("application/json").path("examples").path("newOrder")
+        assertEquals("#/components/examples/newOrder", reference.path("\$ref").asText())
     }
 }

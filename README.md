@@ -5,8 +5,8 @@ A Kotlin DSL for documenting Spring WebFlux functional endpoints with
 `@ApiResponse`, `@Content` and `@Schema` annotations on a router bean, you describe each route where you
 declare it, and define request and response bodies once to reuse them across routes.
 
-> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and examples don't work
-> yet. See [Status](#status).
+> **Pre-release.** Nothing is published yet, and the API will change before 0.1.0. See
+> [Status](#status).
 
 With annotations, one functional endpoint looks like this:
 
@@ -68,12 +68,10 @@ can be reused by every route that accepts the same body.
 ## Status
 
 What works: the DSL, and documented routes in `/v3/api-docs` with their operation ID, summary,
-description, tags, responses, and request and response bodies with their schemas.
+description, tags, responses, request and response bodies with their schemas, and named examples.
 
 What doesn't work yet, and is being fixed:
 
-- Example values aren't written as JSON: each appears as the internal properties of a Jackson node
-  (`{"empty":false,"object":true,...}`) instead of the object you gave.
 - Two examples with the same name overwrite each other, even on different types.
 
 Not supported yet:
@@ -131,8 +129,9 @@ class OpenApiConfig {
 }
 ```
 
-The mapper turns example values into JSON. Passing your application's Jackson 3 `JsonMapper` keeps its
-settings; without an argument, each bean creates its own.
+The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, so that
+examples have the same property names and date format as your responses; without an argument, each bean
+creates a mapper with Jackson's defaults.
 
 ### Document routes
 

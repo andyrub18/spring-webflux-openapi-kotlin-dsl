@@ -67,8 +67,9 @@ as the Kotlin coding conventions recommend.
      `$ref`s to the examples. Each body's schema comes from springdoc's
      `SpringDocAnnotationsUtils.extractSchema`, which also adds to `components` the schemas it refers to.
      If springdoc already has an operation for that method and path, the spec is applied on top of it.
-   - `SchemaRegistrar` adds every example in `ExampleRegistry` to `components`. Their values aren't JSON
-     yet; the README's [Status](README.md#status) says why.
+   - `SchemaRegistrar` adds every example in `ExampleRegistry` to `components`. Each value goes through
+     the application's mapper (`convertValue`) into the plain maps, lists, strings and numbers of its
+     JSON, which swagger-core writes as they are.
 
 ## Rules the code relies on
 
@@ -90,7 +91,6 @@ as the Kotlin coding conventions recommend.
   `tools.jackson` `JavaType` makes `ModelConverters` throw `Unrecognized Type`, and a `tools.jackson`
   `JsonNode` used as an example value is written out as the node's internal properties. Pass a
   `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers).
-  Example values break this rule today; fixing them is part of the work listed in the README's Status.
 - **Body schemas come from springdoc.** Resolve a body's type with
   `SpringDocAnnotationsUtils.extractSchema`, passing the document's `components` and `specVersion`, as
   springdoc does for the operations it adds itself (Spring Data REST, Spring Cloud Function). That gives
