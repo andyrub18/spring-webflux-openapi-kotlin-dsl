@@ -12,6 +12,10 @@ installed a build from this repository.
 
 ### Added
 
+- Parameters: `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, in
+  `documents { }`, or at top level to share them with `parameters(...)`. The type becomes the schema, a
+  nullable type makes the parameter optional, and the example has the parameter's type. Every variable in a
+  documented route's path is listed as a path parameter, declared or not.
 - Documented routes can use all of Spring's router DSL: `nest`, request predicates such as `accept(...)`,
   `HEAD`, `OPTIONS`, `method(...)` and filters. A route in a nest is listed under its full path.
 

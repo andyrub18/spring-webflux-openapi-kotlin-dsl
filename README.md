@@ -70,13 +70,12 @@ every route that accepts the same body.
 ## Status
 
 What works: the DSL, and routes documented in Spring's `router { }` and `coRouter { }`, nests and
-predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, responses,
-request and response bodies with their schemas, and named examples.
+predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, parameters,
+responses, request and response bodies with their schemas, and named examples.
 
 Not supported yet:
 
-- Path, query and header parameters, security requirements and response headers. A path such as
-  `/orders/{id}` is listed without its `id` parameter.
+- Security requirements and response headers.
 - `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
   runs a group's own customizers, not the library's.
 
@@ -175,6 +174,39 @@ within a router is the order you declare them. A path variable with a pattern, s
 `{id:\d+}`, or a catch-all such as `{*path}`, appears as `{id}` or `{path}`. If springdoc already
 documents a route, from its own annotations, what you write in `documents { }` is applied on top.
 
+### Parameters
+
+Every variable in a documented route's path, nest prefixes included, is listed as a required string path
+parameter, as OpenAPI requires, without your declaring it. Declare a parameter to give it a type, a
+description or an example:
+
+```kotlin
+GET("/{id}", handler::get)
+documents {
+    pathParameter<Long>("id") {
+        description = "The order's id"
+        example = 42
+    }
+    queryParameter<Boolean?>("withLines") { description = "Include the order's lines" }
+    headerParameter<UUID>("X-Request-Id")
+    cookieParameter<String?>("session")
+    response(HttpStatus.OK, orderBody)
+}
+```
+
+- The type becomes the parameter's schema, resolved by springdoc as body types are: `Long` is an integer,
+  `UUID` a string in the `uuid` format, an enum a string with its values, `List<Status>` an array.
+- A parameter is required unless its type is nullable: `withLines` and `session` above are optional. Path
+  parameters are always required, so `pathParameter<Long?>` doesn't compile.
+- The example has the parameter's type, and your mapper writes it, as it does body examples.
+- A parameter is unique by name and location, header names ignoring case: declaring one twice in an
+  operation fails when the router is built. So does a header parameter named `Accept`, `Content-Type` or
+  `Authorization`, which OpenAPI ignores.
+- A `pathParameter` whose name isn't a variable of the route's path stops the application from starting.
+- Path parameters come first, in the path's order, then the others in the order you declare them. If
+  springdoc already documents the route, its parameters are kept, unless you declare one with the same name
+  and location.
+
 ### Request bodies
 
 Pass a reusable body, optionally with a description and whether it's required (it is by default):
@@ -242,14 +274,17 @@ example once under `components/examples`, however many operations use it, and on
 uses it. Examples on different bodies may share a name: each keeps its own value, the second being stored
 as `paid_2` under `components/examples`.
 
-The `response(...)` and `operation { }` functions also work outside a route, so shared responses and
-whole operations can be defined once:
+The parameter functions, `response(...)` and `operation { }` also work outside a route, so shared
+parameters, responses and whole operations can be defined once. Inside `documents { }`, the functions of
+the same names add to the operation instead, so pass shared ones with `parameters(...)` and `response(...)`:
 
 ```kotlin
+val orderId = pathParameter<Long>("id") { description = "The order's id" }
 val notFound = response(HttpStatus.NOT_FOUND) { description = "No such order" }
 
 val getOrder = operation {
     summary = "Get an order"
+    parameters(orderId)
     response(HttpStatus.OK, orderBody)
     response(notFound)
 }

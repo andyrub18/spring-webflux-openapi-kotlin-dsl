@@ -1,6 +1,8 @@
 package io.github.andyrub18.openapi.webflux
 
+import io.github.andyrub18.openapi.internal.MappingUtils
 import io.github.andyrub18.openapi.model.OperationSpec
+import io.github.andyrub18.openapi.model.ParameterLocation
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpMethod
 import org.springframework.web.reactive.function.server.HandlerFunction
@@ -21,7 +23,8 @@ internal data class DocumentedRoute(val method: HttpMethod, val path: String, va
  * paths, such as `GET("/a") or POST("/b")`, gives one [DocumentedRoute] for each.
  *
  * @throws IllegalStateException if a `documents { }` follows something other than a route, such as a
- * `nest`, or follows a route that matches every path or every HTTP method
+ * `nest`, or follows a route that matches every path or every HTTP method, or declares a path parameter
+ * that isn't in the route's path
  */
 internal fun RouterFunction<*>.documentedRoutes(): List<DocumentedRoute> =
     DocumentedRoutesVisitor().also { accept(it) }.routes
@@ -52,6 +55,13 @@ private class DocumentedRoutesVisitor : RouterFunctions.Visitor {
             val methods = checkNotNull(match.methods) {
                 "documents { } follows a route that matches every HTTP method, $predicate: restrict it with GET, " +
                     "POST... or method(...)"
+            }
+            val variables = MappingUtils.pathVariables(path)
+            spec.parameters.firstOrNull { it.location == ParameterLocation.PATH && it.name !in variables }?.let {
+                error(
+                    "documents { } declares pathParameter \"${it.name}\", but the route's path, $path, " +
+                        "has no {${it.name}}"
+                )
             }
             methods.forEach { routes += DocumentedRoute(it, path, spec) }
         }

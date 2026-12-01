@@ -30,3 +30,22 @@ fun danglingSchemaRefs(document: JsonNode): List<String> {
     collect(document)
     return refs.filter { it.startsWith(SCHEMA_REF_PREFIX) && !schemas.has(it.removePrefix(SCHEMA_REF_PREFIX)) }
 }
+
+private val PATH_TEMPLATE_VARIABLE = Regex("""\{([^}]+)}""")
+
+private val OPERATION_METHODS = listOf("get", "put", "post", "delete", "options", "head", "patch", "trace")
+
+/**
+ * Every `{variable}` in [document]'s paths that an operation lists no path parameter for, as
+ * `"get /orders/{id}: id"`. OpenAPI requires a path parameter for each, in the path item or the operation.
+ */
+fun missingPathParameters(document: JsonNode): List<String> =
+    document.path("paths").properties().flatMap { (path, pathItem) ->
+        val variables = PATH_TEMPLATE_VARIABLE.findAll(path).map { it.groupValues[1] }.toList()
+        fun pathParameters(node: JsonNode) =
+            node.path("parameters").filter { it.path("in").asText() == "path" }.map { it.path("name").asText() }
+        OPERATION_METHODS.filter { pathItem.has(it) }.flatMap { method ->
+            val listed = pathParameters(pathItem) + pathParameters(pathItem.path(method))
+            (variables - listed.toSet()).map { "$method $path: $it" }
+        }
+    }

@@ -12,3 +12,5 @@ data class TestOrderDto(val id: Int, val customer: TestCustomerDto, val lines: L
 data class TestPageDto<T>(val items: List<T>, val total: Int)
 
 data class TestEventDto(val eventName: String, val occurredAt: Instant)
+
+enum class TestStatus { OPEN, PAID }
