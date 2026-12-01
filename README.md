@@ -5,8 +5,8 @@ A Kotlin DSL for documenting Spring WebFlux functional endpoints with
 `@ApiResponse`, `@Content` and `@Schema` annotations on a router bean, you describe each route where you
 declare it, and define request and response bodies once to reuse them across routes.
 
-> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and routes with a request
-> or response body can't be documented yet. See [Status](#status).
+> **Pre-release.** Nothing is published yet, the API will change before 0.1.0, and examples don't work
+> yet. See [Status](#status).
 
 With annotations, one functional endpoint looks like this:
 
@@ -68,15 +68,12 @@ can be reused by every route that accepts the same body.
 ## Status
 
 What works: the DSL, and documented routes in `/v3/api-docs` with their operation ID, summary,
-description, tags and responses, as long as no request or response has a body.
+description, tags, responses, and request and response bodies with their schemas.
 
 What doesn't work yet, and is being fixed:
 
-- As soon as a documented route has a request or response body, `/v3/api-docs` fails: adding the body's
-  schema throws `IllegalArgumentException: Unrecognized Type`. Example values aren't written as JSON
-  either.
-- `List<T>` bodies get the schema of a single `T`, and built-in types such as `String` get a `$ref` to a
-  schema that doesn't exist.
+- Example values aren't written as JSON: each appears as the internal properties of a Jackson node
+  (`{"empty":false,"object":true,...}`) instead of the object you gave.
 - Two examples with the same name overwrite each other, even on different types.
 
 Not supported yet:
@@ -217,8 +214,16 @@ val orderBody = responseExample<Order> {
 }
 ```
 
-Generic types work: `responseExample<List<Order>> { }`. Each example is added once under
-`components/examples` and referenced from every operation that uses it.
+The body's type becomes its schema the way springdoc builds the schemas of controller methods, in the
+OpenAPI version springdoc serves (3.1 unless you set `springdoc.api-docs.version`):
+
+- a class is a `$ref` to its schema under `components/schemas`, which also gets the schemas of the classes
+  its properties use;
+- `List<Order>` is an array of `Order`, and `Map<String, Order>` an object whose values are `Order`;
+- `String`, numbers and other built-in types are written inline;
+- a generic class gets swagger-core's name for it: `Page<Order>` becomes `PageOrder`.
+
+Each example is added once under `components/examples` and referenced from every operation that uses it.
 
 The `response(...)` and `operation { }` functions also work outside a route, so shared responses and
 whole operations can be defined once:

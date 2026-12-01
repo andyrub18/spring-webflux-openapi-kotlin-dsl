@@ -35,17 +35,17 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/webflux/RouteDocStore.kt` | Global map from HTTP method and path to `OperationSpec`, in the order routes were declared |
 | `src/main/kotlin/registry/ExampleRegistry.kt` | Global map of named examples, filled by `example(name) { }` |
 | `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`: writes each documented route into `paths`, on top of any operation springdoc already has for it |
-| `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`) |
-| `src/main/kotlin/springdoc/SchemaRegistrar.kt` | springdoc `OpenApiCustomizer`: adds body schemas and named examples to `components` |
+| `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`), with bodies' schemas resolved by springdoc |
+| `src/main/kotlin/springdoc/SchemaRegistrar.kt` | springdoc `OpenApiCustomizer`: adds the named examples to `components` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates the two beans above |
-| `src/main/kotlin/internal/KotlinTypeUtils.kt` | Turns a `KType` into a Jackson `JavaType`, and names schemas of generic types (`PageOfOrder`) |
-| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to `components`, and turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`) |
+| `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, and turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`) |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
+| `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere |
 | `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
 
-`KotlinTypeUtilsTest`, `RouterOperationBidgeTest` and `scalarIntegrationTest` are empty placeholders.
+`RouterOperationBidgeTest` and `scalarIntegrationTest` are empty placeholders.
 
 Source directories follow the package structure without the common root `io.github.andyrub18.openapi`,
 as the Kotlin coding conventions recommend.
@@ -64,11 +64,11 @@ as the Kotlin coding conventions recommend.
    this library's:
    - `OpenApiBridge` writes every route in `RouteDocStore` into `paths`, converting its Spring path pattern
      into an OpenAPI path template. `RouterOperationBridge` turns the spec into an `Operation`, with
-     `$ref`s to the bodies' schemas and to the examples. If springdoc already has an operation for that
-     method and path, the spec is applied on top of it.
-   - `SchemaRegistrar` adds to `components` the schema of every body type in `RouteDocStore`, resolved
-     through swagger-core's `ModelConverters`, and every example in `ExampleRegistry`. This part doesn't
-     work yet; the README's [Status](README.md#status) says why.
+     `$ref`s to the examples. Each body's schema comes from springdoc's
+     `SpringDocAnnotationsUtils.extractSchema`, which also adds to `components` the schemas it refers to.
+     If springdoc already has an operation for that method and path, the spec is applied on top of it.
+   - `SchemaRegistrar` adds every example in `ExampleRegistry` to `components`. Their values aren't JSON
+     yet; the README's [Status](README.md#status) says why.
 
 ## Rules the code relies on
 
@@ -90,7 +90,13 @@ as the Kotlin coding conventions recommend.
   `tools.jackson` `JavaType` makes `ModelConverters` throw `Unrecognized Type`, and a `tools.jackson`
   `JsonNode` used as an example value is written out as the node's internal properties. Pass a
   `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers).
-  `SchemaRegistrar` breaks this rule today; fixing it is part of the work listed in the README's Status.
+  Example values break this rule today; fixing them is part of the work listed in the README's Status.
+- **Body schemas come from springdoc.** Resolve a body's type with
+  `SpringDocAnnotationsUtils.extractSchema`, passing the document's `components` and `specVersion`, as
+  springdoc does for the operations it adds itself (Spring Data REST, Spring Cloud Function). That gives
+  the schemas springdoc would build for a controller, with the model converters the application
+  registered, in the OpenAPI version being served, and adds what a `$ref` points to in the same call. Don't
+  name schemas or build `$ref`s to them in this library.
 - **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
   class holding copies of its lists, so one spec can be shared by many routes.
 - **Mark every DSL builder with `@ApiDsl`.**
@@ -105,6 +111,10 @@ as the Kotlin coding conventions recommend.
 - Test the springdoc side by running the customizers on a swagger-core `OpenAPI` object and checking the
   JSON that `Json.mapper()` writes from it, since that's what springdoc serves. No Spring context needed;
   `OpenApiBridgeTest` does this.
+- Check schemas in both OpenAPI versions, `@EnumSource(SpecVersion::class)`, writing 3.1 documents with
+  `Json31.mapper()` as springdoc does. springdoc caches resolved schemas per thread and clears the cache
+  after each document, so tests that resolve schemas outside springdoc call
+  `SpringDocAnnotationsUtils.clearCache(null)` first.
 - When the behavior depends on springdoc itself (which hooks it calls, in what order, what it does with
   the result), add a case to `OpenApiIntegrationTest`, which reads the document a running application
   serves. It starts one application for the whole class, so add routes to its `DocumentedApp`.
