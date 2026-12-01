@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.dokka") version "2.0.0"
 }
 
-group = "io.github.andyruban"
+group = "io.github.andyrub18"
 version = "0.1.0"
 
 // ──────────────────────────────────────────────────────────
@@ -52,8 +52,8 @@ publishing {
             from(components["java"])
 
             // Explicitly set coordinates
-            groupId = "io.github.andyruban"
-            artifactId = "springdoc-openapi-dsl"
+            groupId = "io.github.andyrub18"
+            artifactId = "spring-webflux-openapi-kotlin-dsl"
             version = project.version.toString()
         }
     }

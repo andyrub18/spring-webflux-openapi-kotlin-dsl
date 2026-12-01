@@ -1,4 +1,4 @@
-package io.github.andyruban.internal
+package io.github.andyrub18.openapi.internal
 
 import kotlin.reflect.KType
 

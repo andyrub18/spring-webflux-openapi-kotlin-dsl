@@ -1,4 +1,4 @@
-package io.github.andyruban.model
+package io.github.andyrub18.openapi.model
 
 data class ExampleSpec(
     val name: String,

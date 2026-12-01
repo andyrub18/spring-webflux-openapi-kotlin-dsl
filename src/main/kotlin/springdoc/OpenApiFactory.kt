@@ -1,4 +1,4 @@
-package io.github.andyruban.springdoc
+package io.github.andyrub18.openapi.springdoc
 
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper

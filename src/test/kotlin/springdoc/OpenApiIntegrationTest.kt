@@ -1,2 +1,2 @@
-package io.github.andyruban.springdoc
+package io.github.andyrub18.openapi.springdoc
 

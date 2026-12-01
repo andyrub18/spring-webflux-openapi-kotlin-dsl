@@ -1,6 +1,6 @@
-package io.github.andyruban.registry
+package io.github.andyrub18.openapi.registry
 
-import io.github.andyruban.model.ExampleSpec
+import io.github.andyrub18.openapi.model.ExampleSpec
 import java.util.concurrent.ConcurrentHashMap
 
 /**

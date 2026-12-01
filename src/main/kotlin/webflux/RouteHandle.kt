@@ -1,7 +1,7 @@
-package io.github.andyruban.webflux
+package io.github.andyrub18.openapi.webflux
 
-import io.github.andyruban.dsl.OperationDsl
-import io.github.andyruban.model.OperationSpec
+import io.github.andyrub18.openapi.dsl.OperationDsl
+import io.github.andyrub18.openapi.model.OperationSpec
 import org.springframework.http.HttpMethod
 
 /**

@@ -1,7 +1,7 @@
-package io.github.andyruban.springdoc
+package io.github.andyrub18.openapi.springdoc
 
-import io.github.andyruban.webflux.RouteDocStore
-import io.github.andyruban.webflux.RouteKey
+import io.github.andyrub18.openapi.webflux.RouteDocStore
+import io.github.andyrub18.openapi.webflux.RouteKey
 import org.springdoc.core.customizers.RouterOperationCustomizer
 import org.springdoc.core.fn.RouterOperation
 import org.springframework.http.HttpMethod

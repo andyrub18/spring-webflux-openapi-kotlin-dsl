@@ -1,4 +1,4 @@
-package io.github.andyruban.webflux
+package io.github.andyrub18.openapi.webflux
 
 import org.springframework.http.HttpMethod
 import org.springframework.web.reactive.function.server.RouterFunction

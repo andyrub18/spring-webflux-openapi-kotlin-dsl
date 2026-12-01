@@ -1,9 +1,9 @@
-package io.github.andyruban.dsl
+package io.github.andyrub18.openapi.dsl
 
-import io.github.andyruban.model.MediaTypeSpec
-import io.github.andyruban.model.OperationSpec
-import io.github.andyruban.model.RequestBodySpec
-import io.github.andyruban.model.ResponseSpec
+import io.github.andyrub18.openapi.model.MediaTypeSpec
+import io.github.andyrub18.openapi.model.OperationSpec
+import io.github.andyrub18.openapi.model.RequestBodySpec
+import io.github.andyrub18.openapi.model.ResponseSpec
 import org.springframework.http.HttpStatus
 
 @ApiDsl

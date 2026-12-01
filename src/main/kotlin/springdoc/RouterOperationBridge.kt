@@ -1,11 +1,11 @@
-package io.github.andyruban.springdoc
+package io.github.andyrub18.openapi.springdoc
 
-import io.github.andyruban.internal.MappingUtils
-import io.github.andyruban.model.ExampleSpec
-import io.github.andyruban.model.MediaTypeSpec
-import io.github.andyruban.model.OperationSpec
-import io.github.andyruban.model.RequestBodySpec
-import io.github.andyruban.model.ResponseSpec
+import io.github.andyrub18.openapi.internal.MappingUtils
+import io.github.andyrub18.openapi.model.ExampleSpec
+import io.github.andyrub18.openapi.model.MediaTypeSpec
+import io.github.andyrub18.openapi.model.OperationSpec
+import io.github.andyrub18.openapi.model.RequestBodySpec
+import io.github.andyrub18.openapi.model.ResponseSpec
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.examples.Example
 import io.swagger.v3.oas.models.media.Content

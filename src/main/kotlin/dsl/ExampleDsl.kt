@@ -1,8 +1,8 @@
-package io.github.andyruban.dsl
+package io.github.andyrub18.openapi.dsl
 
-import io.github.andyruban.model.ExampleSpec
-import io.github.andyruban.model.MediaTypeSpec
-import io.github.andyruban.registry.ExampleRegistry
+import io.github.andyrub18.openapi.model.ExampleSpec
+import io.github.andyrub18.openapi.model.MediaTypeSpec
+import io.github.andyrub18.openapi.registry.ExampleRegistry
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 

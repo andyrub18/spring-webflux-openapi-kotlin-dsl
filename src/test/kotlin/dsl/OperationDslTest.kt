@@ -1,8 +1,8 @@
-package io.github.andyruban.dsl
+package io.github.andyrub18.openapi.dsl
 
-import io.github.andyruban.fixtures.TestRequestDto
-import io.github.andyruban.fixtures.TestResponseDto
-import io.github.andyruban.registry.ExampleRegistry
+import io.github.andyrub18.openapi.fixtures.TestRequestDto
+import io.github.andyrub18.openapi.fixtures.TestResponseDto
+import io.github.andyrub18.openapi.registry.ExampleRegistry
 import org.springframework.http.HttpStatus
 import kotlin.test.*
 

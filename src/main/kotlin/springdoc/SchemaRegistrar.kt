@@ -1,8 +1,8 @@
-package io.github.andyruban.springdoc
+package io.github.andyrub18.openapi.springdoc
 
-import io.github.andyruban.internal.KotlinTypeUtils
-import io.github.andyruban.registry.ExampleRegistry
-import io.github.andyruban.webflux.RouteDocStore
+import io.github.andyrub18.openapi.internal.KotlinTypeUtils
+import io.github.andyrub18.openapi.registry.ExampleRegistry
+import io.github.andyrub18.openapi.webflux.RouteDocStore
 import io.swagger.v3.core.converter.AnnotatedType
 import io.swagger.v3.core.converter.ModelConverters
 import io.swagger.v3.oas.models.Components
