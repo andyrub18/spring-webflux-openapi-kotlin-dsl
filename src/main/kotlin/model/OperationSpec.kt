@@ -1,0 +1,10 @@
+package io.github.andyruban.model
+
+data class OperationSpec(
+    val operationId: String? = null,
+    val summary: String? = null,
+    val description: String? = null,
+    val tags: List<String> = emptyList(),
+    val requestBody: RequestBodySpec? = null,
+    val responses: List<ResponseSpec> = emptyList()
+)

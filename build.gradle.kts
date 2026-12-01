@@ -1,0 +1,71 @@
+plugins {
+    kotlin("jvm") version "2.3.21"
+    `maven-publish`
+    kotlin("kapt") version "2.3.21"
+    id("org.jetbrains.dokka") version "2.0.0"
+}
+
+group = "io.github.andyruban"
+version = "0.1.0"
+
+// ──────────────────────────────────────────────────────────
+// Dependency versions
+// ──────────────────────────────────────────────────────────
+val springFrameworkVersion   = "7.0.5"
+val springdocVersion         = "3.0.1"
+val jacksonVersion           = "3.0.2"
+
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    withSourcesJar()
+    withJavadocJar() // Dokka will generate javadoc JAR
+}
+
+dependencies {
+    // Expose only Spring WebFlux API types your DSL will reference
+    compileOnly("org.springframework:spring-webflux:$springFrameworkVersion")
+
+    // Compile against SpringDoc extension points without forcing starter runtime on consumers
+    compileOnly("org.springdoc:springdoc-openapi-starter-common:$springdocVersion")
+
+    // Needed for Kotlin generic/type introspection in DSL internals
+    implementation(kotlin("reflect"))
+
+    // Useful if your DSL serializes Kotlin example objects to OpenAPI example payloads
+    implementation("tools.jackson.module:jackson-module-kotlin:$jacksonVersion")
+
+    testImplementation(kotlin("test"))
+    testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
+    testImplementation("org.springdoc:springdoc-openapi-starter-webflux-scalar:$springdocVersion")
+    testImplementation("io.projectreactor:reactor-test")
+}
+
+tasks.javadoc { enabled = false }
+
+publishing {
+    publications {
+        create<MavenPublication>("mavenJava") {
+            from(components["java"])
+
+            // Explicitly set coordinates
+            groupId = "io.github.andyruban"
+            artifactId = "springdoc-openapi-dsl"
+            version = project.version.toString()
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        freeCompilerArgs.addAll("-Xjsr305=strict", "-opt-in=kotlin.time.ExperimentalTime" )
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
