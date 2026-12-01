@@ -8,9 +8,7 @@ import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
-import io.github.andyrub18.openapi.webflux.RouteDocStore
-import io.github.andyrub18.openapi.webflux.coRouter
-import io.github.andyrub18.openapi.webflux.router
+import io.github.andyrub18.openapi.webflux.documents
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
@@ -20,8 +18,11 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.buildAndAwait
+import org.springframework.web.reactive.function.server.coRouter
+import org.springframework.web.reactive.function.server.router
 import io.swagger.v3.core.util.Json
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -29,7 +30,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -43,17 +46,18 @@ class OpenApiIntegrationTest {
     class DocumentedApp {
         @Bean
         fun orderRoutes() = router {
-            GET("/orders/{id}") { ServerResponse.ok().build() } documents {
+            GET("/orders/{id}") { ServerResponse.ok().build() }
+            documents {
                 operationId = "getOrder"
                 summary = "Get an order"
                 tags = listOf("Orders")
                 response(HttpStatus.OK) { description = "The order" }
                 response(HttpStatus.NOT_FOUND) { description = "No such order" }
             }
-            DELETE("/orders/{id}") { ServerResponse.noContent().build() } documents {
-                operationId = "deleteOrder"
-            }
-            POST("/orders") { ServerResponse.ok().build() } documents {
+            DELETE("/orders/{id}") { ServerResponse.noContent().build() }
+            documents { operationId = "deleteOrder" }
+            POST("/orders") { ServerResponse.ok().build() }
+            documents {
                 operationId = "createOrder"
                 requestBody(requestExample<TestRequestDto> {
                     example("newOrder") {
@@ -67,27 +71,77 @@ class OpenApiIntegrationTest {
                     }
                 })
             }
-            GET("/orders") { ServerResponse.ok().build() } documents {
+            GET("/orders") { ServerResponse.ok().build() }
+            documents {
                 operationId = "listOrders"
                 response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
                     example("default") { value = listOf(TestResponseDto(1, "book")) }
                 })
             }
-            GET("/orders/{id}/note") { ServerResponse.ok().build() } documents {
+            GET("/orders/{id}/note") { ServerResponse.ok().build() }
+            documents {
                 operationId = "getOrderNote"
                 response(HttpStatus.OK, responseExample<String> { mediaType = "text/plain" })
             }
+            GET("/health") { ServerResponse.ok().build() }
         }
 
         @Bean
         fun invoiceRoutes() = coRouter {
-            POST("/invoices") { ServerResponse.ok().buildAndAwait() } documents {
-                operationId = "createInvoice"
+            "/invoices".nest {
+                POST(accept(MediaType.APPLICATION_JSON)) { ServerResponse.ok().buildAndAwait() }
+                documents { operationId = "createInvoice" }
+                HEAD("/{id}") { ServerResponse.ok().buildAndAwait() }
+                documents { operationId = "checkInvoice" }
             }
+            filter { request, next -> next(request) }
         }
 
         @Bean
         fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+    }
+
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    class OtherApp {
+        @Bean
+        fun reportRoutes() = router {
+            GET("/reports") { ServerResponse.ok().build() }
+            documents { operationId = "listReports" }
+        }
+
+        @Bean
+        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+    }
+
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    class MisplacedDocumentsApp {
+        @Bean
+        fun orderRoutes() = router {
+            "/orders".nest {
+                GET("/{id}") { ServerResponse.ok().build() }
+            }
+            documents { operationId = "getOrder" }
+        }
+
+        @Bean
+        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+    }
+
+    private fun start(application: Class<*>): ConfigurableApplicationContext =
+        SpringApplicationBuilder(application)
+            .properties("server.port=0", "spring.main.banner-mode=off")
+            .run()
+
+    private fun fetchDocument(context: ConfigurableApplicationContext): JsonNode {
+        val port = context.environment.getRequiredProperty("local.server.port")
+        val response = HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI("http://localhost:$port/v3/api-docs")).build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+        assertEquals(200, response.statusCode(), response.body())
+        return Json.mapper().readTree(response.body())
     }
 
     private lateinit var context: ConfigurableApplicationContext
@@ -96,23 +150,23 @@ class OpenApiIntegrationTest {
 
     @BeforeAll
     fun start() {
-        RouteDocStore.clear()
-        context = SpringApplicationBuilder(DocumentedApp::class.java)
-            .properties("server.port=0", "spring.main.banner-mode=off")
-            .run()
-        val port = context.environment.getRequiredProperty("local.server.port")
-        val response = HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI("http://localhost:$port/v3/api-docs")).build(),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        assertEquals(200, response.statusCode(), response.body())
-        document = Json.mapper().readTree(response.body())
+        context = start(DocumentedApp::class.java)
+        document = fetchDocument(context)
     }
 
     @AfterAll
     fun stop() {
         context.close()
-        RouteDocStore.clear()
+    }
+
+    @Test
+    fun `another application in the same JVM lists only its own routes`() {
+        val other = start(OtherApp::class.java)
+        try {
+            assertEquals(listOf("/reports"), fetchDocument(other).path("paths").names())
+        } finally {
+            other.close()
+        }
     }
 
     @Test
@@ -133,8 +187,21 @@ class OpenApiIntegrationTest {
     }
 
     @Test
-    fun `a route documented in coRouter is in the document`() {
+    fun `routes in a nest, with predicates and filters, are listed under their full path`() {
         assertEquals("createInvoice", paths.path("/invoices").path("post").path("operationId").asText())
+        assertEquals("checkInvoice", paths.path("/invoices/{id}").path("head").path("operationId").asText())
+    }
+
+    @Test
+    fun `a route without documents is not listed`() {
+        assertTrue(paths.path("/health").isMissingNode, paths.toString())
+    }
+
+    @Test
+    fun `an application whose documents follows a nest instead of a route fails to start`() {
+        val error = assertFailsWith<IllegalStateException> { start(MisplacedDocumentsApp::class.java) }
+
+        assertContains(error.message.orEmpty(), "documents { } follows a nest, /orders, instead of a route")
     }
 
     @Test

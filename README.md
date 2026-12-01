@@ -51,7 +51,8 @@ val orderBody = responseExample<Order> {}
 
 @Bean
 fun orderRoutes(handler: OrderHandler) = router {
-    POST("/api/orders", handler::create) documents {
+    POST("/api/orders", handler::create)
+    documents {
         operationId = "createOrder"
         summary = "Create an order"
         tags = listOf("Orders")
@@ -62,20 +63,20 @@ fun orderRoutes(handler: OrderHandler) = router {
 }
 ```
 
-The example is a real `CreateOrder`, checked by the compiler, not a JSON string, and `createOrderBody`
-can be reused by every route that accepts the same body.
+`router { }` is Spring's own, and `documents { }` describes the route declared just before it. The example
+is a real `CreateOrder`, checked by the compiler, not a JSON string, and `createOrderBody` can be reused by
+every route that accepts the same body.
 
 ## Status
 
-What works: the DSL, and documented routes in `/v3/api-docs` with their operation ID, summary,
-description, tags, responses, request and response bodies with their schemas, and named examples.
+What works: the DSL, and routes documented in Spring's `router { }` and `coRouter { }`, nests and
+predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, responses,
+request and response bodies with their schemas, and named examples.
 
 Not supported yet:
 
 - Path, query and header parameters, security requirements and response headers. A path such as
   `/orders/{id}` is listed without its `id` parameter.
-- `nest`, request predicates such as `accept(...)`, filters, `HEAD` and `OPTIONS` in the documented
-  `router { }` and `coRouter { }`. Only `GET`, `POST`, `PUT`, `DELETE` and `PATCH` are available.
 - `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
   runs a group's own customizers, not the library's.
 
@@ -131,29 +132,46 @@ creates a mapper with Jackson's defaults.
 
 ### Document routes
 
-Use this library's `router { }` or `coRouter { }` in place of Spring's, then add `documents { }` after a
-route:
+In Spring's `router { }` or `coRouter { }`, call `documents { }` on the line after a route:
 
 ```kotlin
-import io.github.andyrub18.openapi.webflux.coRouter
+import io.github.andyrub18.openapi.webflux.documents
+import org.springframework.web.reactive.function.server.coRouter
 
 @Bean
 fun orderRoutes(handler: OrderHandler) = coRouter {
-    GET("/api/orders/{id}", handler::get) documents {
-        operationId = "getOrder"
-        summary = "Get an order"
-        description = "Returns the order, or 404 if there is none with this id."
-        tags = listOf("Orders")
-        response(HttpStatus.OK, orderBody)
-        response(HttpStatus.NOT_FOUND) { description = "No such order" }
+    "/api/orders".nest {
+        GET("/{id}", handler::get)
+        documents {
+            operationId = "getOrder"
+            summary = "Get an order"
+            description = "Returns the order, or 404 if there is none with this id."
+            tags = listOf("Orders")
+            response(HttpStatus.OK, orderBody)
+            response(HttpStatus.NOT_FOUND) { description = "No such order" }
+        }
+        DELETE("/{id}", handler::delete)
+        documents { operationId = "deleteOrder" }
     }
 }
 ```
 
-They have the same names as Spring's functions, so import them explicitly rather than with
-`org.springframework.web.reactive.function.server.*` and `io.github.andyrub18.openapi.webflux.*` together.
+`documents { }` applies to the route declared just before it, as Spring's `withAttribute` does: it stores
+the description on the route, as a route attribute. Everything in Spring's DSL works around it: `nest`,
+predicates such as `accept(...)`, `HEAD`, `OPTIONS`, `method(...)` and filters. A route in a nest is listed
+under its full path, `/api/orders/{id}` above, and a route declared with `or`, such as
+`(GET("/a") or POST("/b"))`, under each of its methods and paths. Routes without `documents { }` aren't
+listed.
 
-Routes appear in the document in the order you declare them. A path variable with a pattern, such as
+A `documents { }` that can't apply to a route stops the application from starting:
+
+- before any route, or a second one after the same route, when the router is built;
+- after a `nest { }` block or `resources(...)` instead of a route, after a route that matches every path
+  or every HTTP method, or after a route whose method OpenAPI has no operation for, such as
+  `HttpMethod.valueOf("QUERY")`, when the library checks the routes once your beans are created.
+
+The document lists the routes of your `RouterFunction` beans, in the order Spring matches them, which
+within a router is the order you declare them. A path variable with a pattern, such as
 `{id:\d+}`, or a catch-all such as `{*path}`, appears as `{id}` or `{path}`. If springdoc already
 documents a route, from its own annotations, what you write in `documents { }` is applied on top.
 
@@ -237,7 +255,8 @@ val getOrder = operation {
 }
 
 coRouter {
-    GET("/api/orders/{id}", handler::get).documents(getOrder)
+    GET("/api/orders/{id}", handler::get)
+    documents(getOrder)
 }
 ```
 
