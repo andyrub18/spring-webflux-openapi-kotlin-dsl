@@ -1,7 +1,6 @@
 plugins {
     kotlin("jvm") version "2.3.21"
     `maven-publish`
-    kotlin("kapt") version "2.3.21"
     id("org.jetbrains.dokka") version "2.0.0"
 }
 
@@ -41,6 +40,8 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
     testImplementation("org.springdoc:springdoc-openapi-starter-webflux-scalar:$springdocVersion")
+    // Same Reactor as spring-webflux 7.0.5 (reactor-core 3.8.3)
+    testImplementation(platform("io.projectreactor:reactor-bom:2025.0.3"))
     testImplementation("io.projectreactor:reactor-test")
 }
 
@@ -62,7 +63,7 @@ publishing {
 kotlin {
     jvmToolchain(21)
     compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict", "-opt-in=kotlin.time.ExperimentalTime" )
+        freeCompilerArgs.addAll("-Xjsr305=strict")
     }
 }
 
