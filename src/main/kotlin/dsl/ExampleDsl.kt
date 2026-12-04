@@ -5,13 +5,19 @@ import io.github.andyrub18.openapi.model.MediaTypeSpec
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
+/** Describes an example of a body whose type is [T]. */
 @ApiDsl
-class ExampleBuilder internal constructor(
+class ExampleBuilder<T : Any> internal constructor(
     private val name: String
 ) {
     var summary: String? = null
     var description: String? = null
-    var value: Any? = null
+
+    /**
+     * The example's value: an instance of the body's type, or of a subtype, which the compiler checks. It's
+     * written as JSON by the application's mapper. Null, the default, gives an example without a value.
+     */
+    var value: T? = null
 
     fun build(): ExampleSpec {
         return ExampleSpec(
@@ -35,9 +41,9 @@ class MediaTypeBuilder<T: Any> @PublishedApi internal constructor(
      * Adds an example named [name], unique within this body. Operations list it under that name; the
      * document holds it once under `components/examples`, however many operations use it.
      */
-    fun example(name: String, block: ExampleBuilder.() -> Unit) {
+    fun example(name: String, block: ExampleBuilder<T>.() -> Unit) {
         require(examples.none { it.name == name }) { "Example \"$name\" is defined twice in this body" }
-        examples += ExampleBuilder(name).apply(block).build()
+        examples += ExampleBuilder<T>(name).apply(block).build()
     }
 
     fun build(): MediaTypeSpec =
