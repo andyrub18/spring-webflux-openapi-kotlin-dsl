@@ -2,8 +2,7 @@ package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
 import io.github.andyrub18.openapi.dsl.OperationDsl
-import io.github.andyrub18.openapi.dsl.requestExample
-import io.github.andyrub18.openapi.dsl.responseExample
+import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestEventDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
@@ -321,8 +320,8 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `a class body refers to its schema in components`(version: SpecVersion) {
         documented(HttpMethod.POST, "/orders") {
-            requestBody(requestExample<TestRequestDto> {})
-            response(HttpStatus.OK, responseExample<TestResponseDto> {})
+            requestBody(body<TestRequestDto> {})
+            response(HttpStatus.OK, body<TestResponseDto> {})
         }
 
         val document = customise(openApi(version))
@@ -341,7 +340,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `a List body is an array of its element's schema`(version: SpecVersion) {
         documented(HttpMethod.GET, "/orders") {
-            response(HttpStatus.OK, responseExample<List<TestResponseDto>> {})
+            response(HttpStatus.OK, body<List<TestResponseDto>> {})
         }
 
         val document = customise(openApi(version))
@@ -356,7 +355,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `a Map body is an object whose values have the value type's schema`(version: SpecVersion) {
         documented(HttpMethod.GET, "/orders/by-name") {
-            response(HttpStatus.OK, responseExample<Map<String, TestResponseDto>> {})
+            response(HttpStatus.OK, body<Map<String, TestResponseDto>> {})
         }
 
         val document = customise(openApi(version))
@@ -372,7 +371,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `a String body is an inline string schema, and adds nothing to components`(version: SpecVersion) {
         documented(HttpMethod.GET, "/greeting") {
-            response(HttpStatus.OK, responseExample<String> { mediaType = "text/plain" })
+            response(HttpStatus.OK, body<String> { mediaType = "text/plain" })
         }
 
         val document = customise(openApi(version))
@@ -388,7 +387,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `classes a body's properties use are added to components too`(version: SpecVersion) {
         documented(HttpMethod.GET, "/orders/{id}") {
-            response(HttpStatus.OK, responseExample<TestOrderDto> {})
+            response(HttpStatus.OK, body<TestOrderDto> {})
         }
 
         val document = customise(openApi(version))
@@ -402,7 +401,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `a generic body refers to a schema that exists, with its type argument applied`(version: SpecVersion) {
         documented(HttpMethod.GET, "/orders") {
-            response(HttpStatus.OK, responseExample<TestPageDto<TestResponseDto>> {})
+            response(HttpStatus.OK, body<TestPageDto<TestResponseDto>> {})
         }
 
         val document = customise(openApi(version))
@@ -419,7 +418,7 @@ class OpenApiBridgeTest {
 
     @Test
     fun `one body used by several routes adds its schema once`() {
-        val body = responseExample<TestResponseDto> {}
+        val body = body<TestResponseDto> {}
         documented(HttpMethod.GET, "/a") { response(HttpStatus.OK, body) }
         documented(HttpMethod.GET, "/b") { response(HttpStatus.OK, body) }
 
@@ -434,7 +433,7 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `an example's value is written as the JSON of the object`(version: SpecVersion) {
         documented(HttpMethod.GET, "/orders/{id}") {
-            response(HttpStatus.OK, responseExample<TestResponseDto> {
+            response(HttpStatus.OK, body<TestResponseDto> {
                 example("found") {
                     summary = "An order"
                     description = "The order with id 1"
@@ -458,15 +457,15 @@ class OpenApiBridgeTest {
     @EnumSource(SpecVersion::class)
     fun `nested objects, lists and strings are written as JSON`(version: SpecVersion) {
         documented(HttpMethod.POST, "/orders") {
-            requestBody(requestExample<TestOrderDto> {
+            requestBody(body<TestOrderDto> {
                 example("order") {
                     value = TestOrderDto(1, TestCustomerDto("Alice"), listOf(TestLineDto("book", 2)))
                 }
             })
-            response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
+            response(HttpStatus.OK, body<List<TestResponseDto>> {
                 example("orders") { value = listOf(TestResponseDto(1, "book"), TestResponseDto(2, "pen")) }
             })
-            response(HttpStatus.ACCEPTED, responseExample<String> {
+            response(HttpStatus.ACCEPTED, body<String> {
                 mediaType = "text/plain"
                 example("accepted") { value = "queued" }
             })
@@ -489,7 +488,7 @@ class OpenApiBridgeTest {
     fun `an example is written with the application's mapper settings`() {
         val snakeCase = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()
         documented(HttpMethod.GET, "/events/{id}") {
-            response(HttpStatus.OK, responseExample<TestEventDto> {
+            response(HttpStatus.OK, body<TestEventDto> {
                 example("event") { value = TestEventDto("created", Instant.parse("2026-12-01T10:15:30Z")) }
             })
         }
@@ -502,7 +501,7 @@ class OpenApiBridgeTest {
     @Test
     fun `an example without a value has no value`() {
         documented(HttpMethod.GET, "/orders") {
-            response(HttpStatus.OK, responseExample<TestResponseDto> {
+            response(HttpStatus.OK, body<TestResponseDto> {
                 example("placeholder") { summary = "To be written" }
             })
         }
@@ -522,12 +521,12 @@ class OpenApiBridgeTest {
     @Test
     fun `two different examples with the same name each keep their own value`() {
         documented(HttpMethod.GET, "/orders/{id}") {
-            response(HttpStatus.OK, responseExample<TestResponseDto> {
+            response(HttpStatus.OK, body<TestResponseDto> {
                 example("default") { value = TestResponseDto(1, "book") }
             })
         }
         documented(HttpMethod.POST, "/customers") {
-            requestBody(requestExample<TestRequestDto> {
+            requestBody(body<TestRequestDto> {
                 example("default") { value = TestRequestDto("Alice") }
             })
         }
@@ -544,7 +543,7 @@ class OpenApiBridgeTest {
 
     @Test
     fun `an example used by several routes is added once`() {
-        val body = responseExample<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
+        val body = body<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
         documented(HttpMethod.GET, "/orders/{id}") { response(HttpStatus.OK, body) }
         documented(HttpMethod.PUT, "/orders/{id}") { response(HttpStatus.OK, body) }
 
@@ -562,7 +561,7 @@ class OpenApiBridgeTest {
     @Test
     fun `equal examples defined separately are added once`() {
         for (path in listOf("/a", "/b")) {
-            val body = responseExample<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
+            val body = body<TestResponseDto> { example("book") { value = TestResponseDto(1, "book") } }
             documented(HttpMethod.GET, path) { response(HttpStatus.OK, body) }
         }
 
@@ -571,7 +570,7 @@ class OpenApiBridgeTest {
 
     @Test
     fun `an example no documented route uses is not in the document`() {
-        responseExample<TestResponseDto> { example("unused") { value = TestResponseDto(9, "unused") } }
+        body<TestResponseDto> { example("unused") { value = TestResponseDto(9, "unused") } }
         documented(HttpMethod.GET, "/orders") { summary = "List orders" }
 
         val document = customise()
@@ -585,7 +584,7 @@ class OpenApiBridgeTest {
             Components().addExamples("default", Example().summary("Written elsewhere").value("elsewhere")),
         )
         documented(HttpMethod.GET, "/orders/{id}") {
-            response(HttpStatus.OK, responseExample<TestResponseDto> {
+            response(HttpStatus.OK, body<TestResponseDto> {
                 example("default") { value = TestResponseDto(1, "book") }
             })
         }

@@ -44,10 +44,10 @@ fun orderRoutes(handler: OrderHandler) = router {
 With the DSL:
 
 ```kotlin
-val createOrderBody = requestExample<CreateOrder> {
+val createOrderBody = body<CreateOrder> {
     example("default") { value = CreateOrder(item = "book", quantity = 1) }
 }
-val orderBody = responseExample<Order> {}
+val orderBody = body<Order>()
 
 @Bean
 fun orderRoutes(handler: OrderHandler) = router {
@@ -244,11 +244,12 @@ gets `200` with the description `OK`, since OpenAPI requires at least one.
 
 ### Reusing bodies, examples, responses and operations
 
-`requestExample<T> { }` and `responseExample<T> { }` define a body once: its type, which becomes the
-schema, its media type (`application/json` unless you set `mediaType`) and any number of named examples.
+`body<T> { }` defines a body once, for a request or a response: its type, which becomes the schema, its
+media type (`application/json` unless you set `mediaType`) and any number of named examples. Without
+examples, `body<Order>()` is enough.
 
 ```kotlin
-val orderBody = responseExample<Order> {
+val orderBody = body<Order> {
     example("paid") {
         summary = "A paid order"
         value = Order(id = 1, item = "book", status = OrderStatus.PAID)
