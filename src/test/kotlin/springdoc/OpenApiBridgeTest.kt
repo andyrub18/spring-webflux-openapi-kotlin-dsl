@@ -156,6 +156,23 @@ class OpenApiBridgeTest {
     }
 
     @Test
+    fun `a response without a description gets the one springdoc gives its own responses`() {
+        documented(HttpMethod.POST, "/orders") {
+            response(HttpStatus.CREATED, body<TestResponseDto>())
+            response(HttpStatus.NOT_FOUND) {}
+            response(299) {}
+            response(HttpStatus.BAD_REQUEST) { description = "Invalid input" }
+        }
+
+        val responses = customise().path("paths").path("/orders").path("post").path("responses")
+
+        assertEquals(
+            listOf("201" to "Created", "404" to "Not Found", "299" to "default response", "400" to "Invalid input"),
+            responses.properties().map { (code, response) -> code to response.path("description").asText() },
+        )
+    }
+
+    @Test
     fun `Spring path patterns become OpenAPI path templates`() {
         documented(HttpMethod.GET, "/orders/{id:\\d+}") {}
         documented(HttpMethod.GET, "/countries/{code:[A-Z]{2}}/cities/{city}") {}

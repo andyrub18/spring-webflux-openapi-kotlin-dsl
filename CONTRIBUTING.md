@@ -70,6 +70,8 @@ as the Kotlin coding conventions recommend.
    `RouterOperationBridge` turns the spec into an `Operation`:
    - Each body's schema comes from springdoc's `SpringDocAnnotationsUtils.extractSchema`, which also adds
      to `components` the schemas it refers to.
+   - A response without a description gets springdoc's default, from
+     `GenericResponseService.setDescription`: the status's reason phrase.
    - Each variable of the route's path gets a path parameter: the declared one, else the one springdoc
      already has, else a required string. They come first, in the path's order, then the parameters
      springdoc already has, then the other declared ones, each replacing one springdoc has with the same
