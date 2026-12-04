@@ -239,8 +239,9 @@ response(HttpStatus.OK) {
 }
 ```
 
-A response without a description is described by its status code. An operation without any response
-gets `200` with the description `OK`, since OpenAPI requires at least one.
+A response without a description gets the one springdoc gives controller responses: the status's reason
+phrase, such as `Not Found` for 404, or `default response` for a code without one. An operation without
+any response gets `200` with the description `OK`, since OpenAPI requires at least one.
 
 ### Reusing bodies, examples, responses and operations
 

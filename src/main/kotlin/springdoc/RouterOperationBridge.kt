@@ -19,6 +19,7 @@ import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.parameters.RequestBody
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
+import org.springdoc.core.service.GenericResponseService
 import org.springdoc.core.utils.SpringDocAnnotationsUtils
 import tools.jackson.databind.ObjectMapper
 import kotlin.reflect.KType
@@ -116,7 +117,9 @@ class RouterOperationBridge(
 
     private fun mapResponse(spec: ResponseSpec, openApi: OpenAPI): ApiResponse =
         ApiResponse().apply {
-            description = spec.description ?: spec.statusCode
+            // Without one, the description springdoc gives its own responses: the status's reason phrase
+            if (spec.description != null) description = spec.description
+            else GenericResponseService.setDescription(spec.statusCode, this)
             if (spec.content.isNotEmpty()) {
                 content = mapContent(spec.content, openApi)
             }
