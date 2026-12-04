@@ -18,3 +18,5 @@ enum class TestStatus { OPEN, PAID }
 sealed interface TestShapeDto
 data class TestCircleDto(val radius: Double) : TestShapeDto
 data class TestSquareDto(val side: Double) : TestShapeDto
+
+data class TestNoteDto(val text: String, val author: String?, val pinned: Boolean = false)

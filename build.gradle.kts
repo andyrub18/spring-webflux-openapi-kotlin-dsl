@@ -38,6 +38,9 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin:$jacksonVersion")
 
     testImplementation(kotlin("test"))
+    // Jackson 2's Kotlin module, which springdoc registers in swagger-core's mapper so that non-null properties
+    // are required; the version matches the jackson-databind swagger-core brings
+    testRuntimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.2")
     // Versioned by the JUnit BOM that kotlin("test") brings in, so it matches the JUnit it runs on
     testImplementation("org.junit.jupiter:junit-jupiter-params")
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")

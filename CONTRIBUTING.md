@@ -108,7 +108,10 @@ as the Kotlin coding conventions recommend.
   `Json.mapper()` (`Json31.mapper()` for OpenAPI 3.1). Never hand it `tools.jackson` objects: a
   `tools.jackson` `JavaType` makes `ModelConverters` throw `Unrecognized Type`, and a `tools.jackson`
   `JsonNode` used as an example value is written out as the node's internal properties. Pass a
-  `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers).
+  `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers). springdoc
+  registers Jackson 2's `jackson-module-kotlin` in that mapper only when it's on the classpath
+  (`SpringDocJacksonKotlinModuleConfiguration`); without it, swagger-core marks no Kotlin property as
+  `required`. The tests have it as `testRuntimeOnly`, and the README asks applications to add it.
 - **Every path variable has a path parameter.** OpenAPI requires one for each `{…}` in a path, and
   springdoc adds none for functional routes, so `RouterOperationBridge` adds those the route doesn't
   declare. `OpenApiIntegrationTest` checks the served document for missing ones.
