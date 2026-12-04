@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
+import io.github.andyrub18.openapi.fixtures.TestNoteDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
@@ -89,6 +90,11 @@ class OpenApiIntegrationTest {
             documents {
                 operationId = "getOrderNote"
                 response(HttpStatus.OK, body<String> { mediaType = "text/plain" })
+            }
+            PUT("/orders/{id}/note") { ServerResponse.noContent().build() }
+            documents {
+                operationId = "updateOrderNote"
+                requestBody(body<TestNoteDto>())
             }
             GET("/health") { ServerResponse.ok().build() }
         }
@@ -237,6 +243,13 @@ class OpenApiIntegrationTest {
 
         val note = paths.path("/orders/{id}/note").path("get").path("responses").path("200").contentSchema("text/plain")
         assertEquals("string", note.path("type").asText())
+    }
+
+    @Test
+    fun `with Jackson 2's Kotlin module, non-null properties are required and nullable ones aren't`() {
+        val note = document.path("components").path("schemas").path("TestNoteDto")
+        // pinned has a default value, but it's non-null
+        assertEquals(listOf("pinned", "text"), note.path("required").map { it.asText() })
     }
 
     @Test

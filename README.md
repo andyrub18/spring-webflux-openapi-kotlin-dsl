@@ -87,6 +87,13 @@ Not supported yet:
 
 `kotlin-reflect` and `jackson-module-kotlin` (Jackson 3) come in as dependencies.
 
+For springdoc to mark non-null properties as required, add Jackson 2's Kotlin module,
+`com.fasterxml.jackson.module:jackson-module-kotlin`, as shown below; Spring Boot 4 manages its version.
+springdoc builds schemas with swagger-core, which runs on Jackson 2, and registers that module only when
+it's on the classpath. With it, non-null properties are required, including those with a default value,
+and nullable ones aren't. Without it, no property is required, in your controllers' schemas as in the
+bodies you document with this library.
+
 ## Installation
 
 The library isn't on Maven Central yet. To try it, install it into your local Maven repository from a
@@ -107,6 +114,8 @@ repositories {
 dependencies {
     implementation("io.github.andyrub18:spring-webflux-openapi-kotlin-dsl:0.1.0")
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:3.0.1")
+    // So that springdoc marks non-null properties as required: see Requirements
+    runtimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin")
 }
 ```
 
