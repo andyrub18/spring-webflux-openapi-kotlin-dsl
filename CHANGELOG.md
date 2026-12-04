@@ -21,6 +21,9 @@ installed a build from this repository.
 
 ### Changed
 
+- `requestExample<T> { }` and `responseExample<T> { }` are replaced by `body<T> { }`, since both built the
+  same thing, a body with its examples, for a request or a response alike. Its block is optional:
+  `body<Order>()`.
 - An example's `value` has the body's type, `T?` instead of `Any?`, so the compiler rejects an example
   that doesn't match the body's schema. `ExampleBuilder` gets the body's type as a type parameter.
 - Routes are documented in Spring's own `router { }` and `coRouter { }`: call `documents { }` on the line

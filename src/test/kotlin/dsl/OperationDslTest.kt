@@ -48,7 +48,7 @@ class OperationDslTest {
 
     @Test
     fun `requestBody from MediaTypeSpec stores correct content`() {
-        val mediaType = requestExample<TestRequestDto> {}
+        val mediaType = body<TestRequestDto> {}
 
         val spec = operation {
             requestBody(mediaType)
@@ -62,7 +62,7 @@ class OperationDslTest {
 
     @Test
     fun `requestBody from MediaTypeSpec with description and required=false`() {
-        val mediaType = requestExample<TestRequestDto> {}
+        val mediaType = body<TestRequestDto> {}
 
         val spec = operation {
             requestBody(mediaType, description = "The payload", required = false)
@@ -117,7 +117,7 @@ class OperationDslTest {
 
     @Test
     fun `response with HttpStatus and MediaTypeSpec`() {
-        val mediaType = responseExample<TestResponseDto> {}
+        val mediaType = body<TestResponseDto> {}
 
         val spec = operation {
             response(HttpStatus.OK, mediaType, "Created")
@@ -131,7 +131,7 @@ class OperationDslTest {
 
     @Test
     fun `multiple responses are all stored`() {
-        val mediaType = responseExample<TestResponseDto> {}
+        val mediaType = body<TestResponseDto> {}
 
         val spec = operation {
             response(HttpStatus.OK, mediaType)
@@ -145,34 +145,24 @@ class OperationDslTest {
         assertEquals("404", spec.responses[2].statusCode)
     }
 
-    // ── responseExample / requestExample KType ────────────────────────────────
+    // ── body<T> ───────────────────────────────────────────────────────────────
 
     @Test
-    fun `responseExample captures KType of generic parameter`() {
-        val mediaType = responseExample<TestResponseDto> {}
-
-        val kClass = mediaType.kotlinType?.classifier
-        assertEquals(TestResponseDto::class, kClass)
+    fun `body captures its whole type, generic arguments included`() {
+        assertEquals(typeOf<TestResponseDto>(), body<TestResponseDto>().kotlinType)
+        assertEquals(typeOf<List<TestResponseDto>>(), body<List<TestResponseDto>>().kotlinType)
     }
 
     @Test
-    fun `requestExample captures KType of generic parameter`() {
-        val mediaType = requestExample<TestRequestDto> {}
-
-        val kClass = mediaType.kotlinType?.classifier
-        assertEquals(TestRequestDto::class, kClass)
-    }
-
-    @Test
-    fun `responseExample default mediaType is application json`() {
-        val mediaType = responseExample<TestResponseDto> {}
-        assertEquals("application/json", mediaType.mediaType)
+    fun `body is application json unless its media type is set`() {
+        assertEquals("application/json", body<TestResponseDto>().mediaType)
+        assertEquals("text/plain", body<String> { mediaType = "text/plain" }.mediaType)
     }
 
     @Test
     fun `two examples with the same name in one body are rejected`() {
         val error = assertFailsWith<IllegalArgumentException> {
-            responseExample<TestResponseDto> {
+            body<TestResponseDto> {
                 example("default") { value = TestResponseDto(1, "A") }
                 example("default") { value = TestResponseDto(2, "B") }
             }
@@ -184,7 +174,7 @@ class OperationDslTest {
 
     @Test
     fun `an example is kept in its body, with its name, summary and value`() {
-        val body = responseExample<TestResponseDto> {
+        val body = body<TestResponseDto> {
             example("success") {
                 summary = "A success"
                 value = TestResponseDto(id = 1, name = "Test")
@@ -198,11 +188,11 @@ class OperationDslTest {
     }
 
     // An example's value has the body's type, T?, so a value of another type doesn't compile: in a
-    // responseExample<TestResponseDto>, `value = TestRequestDto("A")` is an assignment type mismatch.
+    // body<TestResponseDto>, `value = TestRequestDto("A")` is an assignment type mismatch.
 
     @Test
     fun `an example of a sealed type may be any of its subtypes`() {
-        val body = responseExample<TestShapeDto> {
+        val body = body<TestShapeDto> {
             example("circle") { value = TestCircleDto(radius = 1.0) }
             example("square") { value = TestSquareDto(side = 2.0) }
         }
@@ -213,10 +203,10 @@ class OperationDslTest {
     @Test
     fun `an example of a generic body has the body's type arguments`() {
         val page = TestPageDto(items = listOf(TestResponseDto(1, "A")), total = 1)
-        val body = requestExample<TestPageDto<TestResponseDto>> {
+        val body = body<TestPageDto<TestResponseDto>> {
             example("page") { value = page }
         }
-        val list = responseExample<List<TestResponseDto>> {
+        val list = body<List<TestResponseDto>> {
             example("list") { value = listOf(TestResponseDto(2, "B")) }
         }
 
@@ -237,7 +227,7 @@ class OperationDslTest {
 
     @Test
     fun `an example without a value has none`() {
-        val body = responseExample<TestResponseDto> {
+        val body = body<TestResponseDto> {
             example("placeholder") { summary = "To be written" }
         }
 
@@ -246,7 +236,7 @@ class OperationDslTest {
 
     @Test
     fun `a body keeps its examples in the order they were defined`() {
-        val body = responseExample<TestResponseDto> {
+        val body = body<TestResponseDto> {
             example("success") { value = TestResponseDto(1, "A") }
             example("another") { value = TestResponseDto(2, "B") }
         }

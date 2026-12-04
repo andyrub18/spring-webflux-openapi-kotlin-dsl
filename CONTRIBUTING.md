@@ -28,7 +28,7 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
 | `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
 | `src/main/kotlin/dsl/ParameterDsl.kt` | `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, which build reusable parameters; captures the parameter's Kotlin type with `typeOf<T>()`, required unless nullable |
-| `src/main/kotlin/dsl/ExampleDsl.kt` | `requestExample<T>`, `responseExample<T>` and `example(name) { }`, whose `value` has the body's type; captures the body's Kotlin type with `typeOf<T>()` |
+| `src/main/kotlin/dsl/BodyDsl.kt` | `body<T> { }`, which builds a request or response body, and its `example(name) { }`, whose `value` has the body's type; captures the body's Kotlin type with `typeOf<T>()` |
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
@@ -54,7 +54,7 @@ as the Kotlin coding conventions recommend.
 1. When Spring creates a router bean, Spring's own `router { }` or `coRouter { }` registers each route.
    `documents { }`, on the line after a route, runs its block right away, producing an immutable
    `OperationSpec`, and stores it on that route with Spring's `withAttributes`, which applies to the last
-   route declared. Bodies built with `requestExample` and `responseExample` carry their Kotlin type and
+   route declared. Bodies built with `body<T> { }` and `json<T> { }` carry their Kotlin type and
    their examples.
 2. Once the application's singletons are created, `OpenApiBridge`, a `SmartInitializingSingleton`, reads
    the routes, so that a `documents { }` that follows something other than a route, or declares a path
@@ -132,7 +132,7 @@ as the Kotlin coding conventions recommend.
 
 ## Tests
 
-- Test what the DSL produces by calling `operation { }`, `requestExample<T> { }` and the other builders
+- Test what the DSL produces by calling `operation { }`, `body<T> { }` and the other builders
   directly, in `OperationDslTest`.
 - Test which routes are read from a router, and under which method and path, in `DocumentedRoutesTest`,
   on routers built with Spring's `router { }` and `coRouter { }`.

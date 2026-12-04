@@ -54,16 +54,19 @@ class MediaTypeBuilder<T: Any> @PublishedApi internal constructor(
         )
 }
 
-
-inline fun <reified T: Any> requestExample(
-    block: MediaTypeBuilder<T>.() -> Unit
-): MediaTypeSpec = MediaTypeBuilder<T>(typeOf<T>())
-    .apply(block)
-    .build()
-
-inline fun <reified T : Any> responseExample(
-    block: MediaTypeBuilder<T>.() -> Unit
-): MediaTypeSpec =
+/**
+ * A body of type [T], for a request or a response: its type, which becomes its schema, its media type,
+ * `application/json` unless [MediaTypeBuilder.mediaType] is set, and its named examples, whose values are
+ * of type [T]. Define it once and pass it to `requestBody(...)` or `response(...)` in every operation that
+ * uses it:
+ *
+ * ```
+ * val orderBody = body<Order> {
+ *     example("paid") { value = Order(id = 1, item = "book", status = OrderStatus.PAID) }
+ * }
+ * ```
+ */
+inline fun <reified T : Any> body(block: MediaTypeBuilder<T>.() -> Unit = {}): MediaTypeSpec =
     MediaTypeBuilder<T>(typeOf<T>())
         .apply(block)
         .build()

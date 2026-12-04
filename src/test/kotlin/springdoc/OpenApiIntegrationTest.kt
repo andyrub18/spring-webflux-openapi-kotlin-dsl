@@ -1,8 +1,7 @@
 package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
-import io.github.andyrub18.openapi.dsl.requestExample
-import io.github.andyrub18.openapi.dsl.responseExample
+import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
@@ -66,13 +65,13 @@ class OpenApiIntegrationTest {
             POST("/orders") { ServerResponse.ok().build() }
             documents {
                 operationId = "createOrder"
-                requestBody(requestExample<TestRequestDto> {
+                requestBody(body<TestRequestDto> {
                     example("newOrder") {
                         summary = "A new order"
                         value = TestRequestDto(name = "book")
                     }
                 })
-                response(HttpStatus.OK, responseExample<TestOrderDto> {
+                response(HttpStatus.OK, body<TestOrderDto> {
                     example("default") {
                         value = TestOrderDto(1, TestCustomerDto("Alice"), listOf(TestLineDto("book", 1)))
                     }
@@ -82,14 +81,14 @@ class OpenApiIntegrationTest {
             documents {
                 operationId = "listOrders"
                 queryParameter<List<TestStatus>?>("status") { description = "Only orders with these statuses" }
-                response(HttpStatus.OK, responseExample<List<TestResponseDto>> {
+                response(HttpStatus.OK, body<List<TestResponseDto>> {
                     example("default") { value = listOf(TestResponseDto(1, "book")) }
                 })
             }
             GET("/orders/{id}/note") { ServerResponse.ok().build() }
             documents {
                 operationId = "getOrderNote"
-                response(HttpStatus.OK, responseExample<String> { mediaType = "text/plain" })
+                response(HttpStatus.OK, body<String> { mediaType = "text/plain" })
             }
             GET("/health") { ServerResponse.ok().build() }
         }
