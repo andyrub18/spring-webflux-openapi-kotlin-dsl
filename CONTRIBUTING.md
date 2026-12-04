@@ -28,7 +28,7 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
 | `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
 | `src/main/kotlin/dsl/ParameterDsl.kt` | `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, which build reusable parameters; captures the parameter's Kotlin type with `typeOf<T>()`, required unless nullable |
-| `src/main/kotlin/dsl/ExampleDsl.kt` | `requestExample<T>`, `responseExample<T>` and `example(name) { }`; captures the body's Kotlin type with `typeOf<T>()` |
+| `src/main/kotlin/dsl/ExampleDsl.kt` | `requestExample<T>`, `responseExample<T>` and `example(name) { }`, whose `value` has the body's type; captures the body's Kotlin type with `typeOf<T>()` |
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
@@ -118,6 +118,8 @@ as the Kotlin coding conventions recommend.
   the schemas springdoc would build for a controller, with the model converters the application
   registered, in the OpenAPI version being served, and adds what a `$ref` points to in the same call. Don't
   name schemas or build `$ref`s to them in this library.
+- **Examples are typed.** An example's value has the type of its body or parameter, `T?`, so the compiler
+  checks it against the schema. Don't widen it to `Any?`.
 - **Examples live in their bodies.** Defining an example registers nothing; `OpenApiBridge` collects the
   examples of the documented routes while it builds each document, and picks their keys in
   `components/examples` then. So only examples a route uses appear, and nothing global decides between

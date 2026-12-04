@@ -1,7 +1,11 @@
 package io.github.andyrub18.openapi.dsl
 
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
+import io.github.andyrub18.openapi.fixtures.TestCircleDto
+import io.github.andyrub18.openapi.fixtures.TestPageDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
+import io.github.andyrub18.openapi.fixtures.TestShapeDto
+import io.github.andyrub18.openapi.fixtures.TestSquareDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
 import io.github.andyrub18.openapi.model.ParameterLocation
 import org.springframework.http.HttpStatus
@@ -191,6 +195,53 @@ class OperationDslTest {
         assertEquals("success", example.name)
         assertEquals("A success", example.summary)
         assertEquals(TestResponseDto(id = 1, name = "Test"), example.value)
+    }
+
+    // An example's value has the body's type, T?, so a value of another type doesn't compile: in a
+    // responseExample<TestResponseDto>, `value = TestRequestDto("A")` is an assignment type mismatch.
+
+    @Test
+    fun `an example of a sealed type may be any of its subtypes`() {
+        val body = responseExample<TestShapeDto> {
+            example("circle") { value = TestCircleDto(radius = 1.0) }
+            example("square") { value = TestSquareDto(side = 2.0) }
+        }
+
+        assertEquals(listOf(TestCircleDto(1.0), TestSquareDto(2.0)), body.examples.map { it.value })
+    }
+
+    @Test
+    fun `an example of a generic body has the body's type arguments`() {
+        val page = TestPageDto(items = listOf(TestResponseDto(1, "A")), total = 1)
+        val body = requestExample<TestPageDto<TestResponseDto>> {
+            example("page") { value = page }
+        }
+        val list = responseExample<List<TestResponseDto>> {
+            example("list") { value = listOf(TestResponseDto(2, "B")) }
+        }
+
+        assertEquals(page, body.examples.single().value)
+        assertEquals(listOf(TestResponseDto(2, "B")), list.examples.single().value)
+    }
+
+    @Test
+    fun `an example in a request body's json block has the body's type`() {
+        val spec = operation {
+            requestBody {
+                json<TestRequestDto> { example("default") { value = TestRequestDto(name = "A") } }
+            }
+        }
+
+        assertEquals(TestRequestDto(name = "A"), spec.requestBody!!.content.single().examples.single().value)
+    }
+
+    @Test
+    fun `an example without a value has none`() {
+        val body = responseExample<TestResponseDto> {
+            example("placeholder") { summary = "To be written" }
+        }
+
+        assertNull(body.examples.single().value)
     }
 
     @Test

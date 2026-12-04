@@ -21,6 +21,8 @@ installed a build from this repository.
 
 ### Changed
 
+- An example's `value` has the body's type, `T?` instead of `Any?`, so the compiler rejects an example
+  that doesn't match the body's schema. `ExampleBuilder` gets the body's type as a type parameter.
 - Routes are documented in Spring's own `router { }` and `coRouter { }`: call `documents { }` on the line
   after the route instead of `GET(...) documents { }`, and `documents(spec)` instead of
   `GET(...).documents(spec)`. Import Spring's `router` or `coRouter` and

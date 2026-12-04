@@ -259,6 +259,11 @@ val orderBody = responseExample<Order> {
 }
 ```
 
+An example's `value` has the body's type, so the compiler rejects an example that doesn't match the
+schema: in `orderBody`, `value = CreateOrder(item = "book", quantity = 1)` doesn't compile. A subtype is
+fine, such as one case of a sealed type, and a `List<Order>` body takes a list of orders. An example
+without a `value`, only a summary, has none in the document.
+
 The body's type becomes its schema the way springdoc builds the schemas of controller methods, in the
 OpenAPI version springdoc serves (3.1 unless you set `springdoc.api-docs.version`):
 

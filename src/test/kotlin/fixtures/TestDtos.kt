@@ -14,3 +14,7 @@ data class TestPageDto<T>(val items: List<T>, val total: Int)
 data class TestEventDto(val eventName: String, val occurredAt: Instant)
 
 enum class TestStatus { OPEN, PAID }
+
+sealed interface TestShapeDto
+data class TestCircleDto(val radius: Double) : TestShapeDto
+data class TestSquareDto(val side: Double) : TestShapeDto
