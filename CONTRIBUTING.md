@@ -24,18 +24,21 @@ on, and how changes are made. For what the library does and how to use it, see t
 
 | File | What's in it |
 | --- | --- |
-| `src/main/kotlin/dsl/OperationDsl.kt` | `operation { }` and the builder behind `documents { }`: the operation's fields, request body and responses |
+| `src/main/kotlin/dsl/OperationDsl.kt` | `operation { }` and the builder behind `documents { }`: the operation's fields, parameters, request body, responses and security requirements |
 | `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
 | `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
 | `src/main/kotlin/dsl/ParameterDsl.kt` | `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, which build reusable parameters; captures the parameter's Kotlin type with `typeOf<T>()`, required unless nullable |
 | `src/main/kotlin/dsl/BodyDsl.kt` | `body<T> { }`, which builds a request or response body, and its `example(name) { }`, whose `value` has the body's type; captures the body's Kotlin type with `typeOf<T>()` |
+| `src/main/kotlin/dsl/SecurityDsl.kt` | `bearerScheme`, `basicScheme`, `apiKeyScheme`, `oauth2Scheme` and `openIdConnectScheme`, which build reusable security schemes, and the checks `security(...)` makes on a requirement |
+| `src/main/kotlin/dsl/DocumentDsl.kt` | The block of `OpenApiFactory.bridge(mapper) { }`: what applies to the whole document, its default security |
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
-| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec` |
+| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
 | `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
-| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, the one bean applications register: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it; checks at startup that each `documents { }` follows a route |
+| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, the one bean applications register: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it, and adds the document's default security; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`), with bodies' schemas resolved by springdoc and examples added to `components/examples` |
-| `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge` |
+| `src/main/kotlin/springdoc/SecurityBridge.kt` | Converts security schemes and requirements into swagger-core's `SecurityScheme` and `SecurityRequirement`, adding the schemes in use to `components/securitySchemes` |
+| `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document |
 | `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/webflux/DocumentedRoutesTest.kt` | Which routes are read from a router, under which method and path, and how a misplaced `documents { }` fails; no Spring context needed |
@@ -58,10 +61,12 @@ as the Kotlin coding conventions recommend.
    their examples.
 2. Once the application's singletons are created, `OpenApiBridge`, a `SmartInitializingSingleton`, reads
    the routes, so that a `documents { }` that follows something other than a route, or declares a path
-   parameter its route's path doesn't have, fails the startup.
+   parameter its route's path doesn't have, fails the startup, as do two different security schemes with
+   the same name.
 3. springdoc builds the document when `/v3/api-docs` is first requested, then caches it. It lists no
    functional route of ours itself; at the end it runs the `OpenApiCustomizer` beans, among them this
-   library's `OpenApiBridge`. It walks the application's `RouterFunction` beans with Spring's
+   library's `OpenApiBridge`. It adds the document's default security to the top-level `security`, after
+   any requirement already there, then walks the application's `RouterFunction` beans with Spring's
    `RouterFunctions.Visitor`, as springdoc does for the functional routes it lists. Spring calls
    `attributes(...)` just before the route or nest they belong to, so each spec is matched to its route,
    whose method and path come from its `RequestPredicate` and those of its nests. Each documented route is
@@ -82,6 +87,9 @@ as the Kotlin coding conventions recommend.
      lists it under its name, with a `$ref` to that key. Its value goes through the application's mapper
      (`convertValue`) into the plain maps, lists, strings and numbers of its JSON, which swagger-core
      writes as they are.
+   - A route's `security(...)` or `noSecurity()` replaces the operation's security. Each scheme a
+     requirement names, there or in the document's default, is added to `components/securitySchemes`
+     under its name, unless the document already has a scheme under that name, which is kept.
 
 ## Rules the code relies on
 
@@ -129,6 +137,10 @@ as the Kotlin coding conventions recommend.
   examples of the documented routes while it builds each document, and picks their keys in
   `components/examples` then. So only examples a route uses appear, and nothing global decides between
   two examples with the same name.
+- **Security schemes live in the requirements that use them.** Defining a scheme registers nothing;
+  `OpenApiBridge` adds the schemes the documented routes and the document's default use while it builds
+  each document. A scheme the application or springdoc already put under the same name is kept, and two
+  different schemes with the same name fail the startup check rather than one silently replacing the other.
 - **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
   class holding copies of its lists, so one spec can be shared by many routes.
 - **Mark every DSL builder with `@ApiDsl`.**
@@ -143,7 +155,8 @@ as the Kotlin coding conventions recommend.
   on routers built with Spring's `router { }` and `coRouter { }`.
 - Test the springdoc side by running `OpenApiBridge` on a swagger-core `OpenAPI` object and checking the
   JSON that `Json.mapper()` writes from it, since that's what springdoc serves. Its internal constructor
-  takes the routers an application would have as beans, so no Spring context is needed;
+  takes the routers an application would have as beans, and what applies to the whole document, so no
+  Spring context is needed;
   `OpenApiBridgeTest` does this.
 - Check schemas in both OpenAPI versions, `@EnumSource(SpecVersion::class)`, writing 3.1 documents with
   `Json31.mapper()` as springdoc does. springdoc caches resolved schemas per thread and clears the cache
