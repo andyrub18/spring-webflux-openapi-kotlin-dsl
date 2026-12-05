@@ -1,8 +1,14 @@
 package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
+import io.github.andyrub18.openapi.dsl.DocumentDsl
 import io.github.andyrub18.openapi.dsl.OperationDsl
+import io.github.andyrub18.openapi.dsl.apiKeyScheme
+import io.github.andyrub18.openapi.dsl.basicScheme
+import io.github.andyrub18.openapi.dsl.bearerScheme
 import io.github.andyrub18.openapi.dsl.body
+import io.github.andyrub18.openapi.dsl.oauth2Scheme
+import io.github.andyrub18.openapi.dsl.openIdConnectScheme
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestEventDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
@@ -11,6 +17,8 @@ import io.github.andyrub18.openapi.fixtures.TestPageDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
+import io.github.andyrub18.openapi.model.ApiKeyLocation
+import io.github.andyrub18.openapi.model.DocumentSpec
 import io.github.andyrub18.openapi.webflux.documents
 import io.swagger.v3.core.util.Json
 import io.swagger.v3.core.util.Json31
@@ -24,6 +32,8 @@ import io.swagger.v3.oas.models.Paths
 import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
+import io.swagger.v3.oas.models.security.SecurityRequirement
+import io.swagger.v3.oas.models.security.SecurityScheme
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springdoc.core.utils.SpringDocAnnotationsUtils
@@ -67,12 +77,16 @@ class OpenApiBridgeTest {
     }
 
     /**
-     * Runs the library's customizer on [openApi], as springdoc does, given the application's [routers] and
-     * [mapper], and returns the JSON swagger-core writes, with the mapper springdoc uses for the document's
-     * OpenAPI version.
+     * Runs the library's customizer on [openApi], as springdoc does, given the application's [routers],
+     * [mapper] and what applies to the whole [document], and returns the JSON swagger-core writes, with the
+     * mapper springdoc uses for the document's OpenAPI version.
      */
-    private fun customise(openApi: OpenAPI = OpenAPI(), mapper: ObjectMapper = jacksonObjectMapper()): JsonNode {
-        OpenApiBridge(mapper, routers).customise(openApi)
+    private fun customise(
+        openApi: OpenAPI = OpenAPI(),
+        mapper: ObjectMapper = jacksonObjectMapper(),
+        document: DocumentSpec = DocumentSpec(),
+    ): JsonNode {
+        OpenApiBridge(mapper, routers, document).customise(openApi)
         val writer = if (openApi.specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
         return writer.readTree(writer.writeValueAsString(openApi))
     }
@@ -612,5 +626,235 @@ class OpenApiBridgeTest {
         assertEquals("Written elsewhere", examples.path("default").path("summary").asText())
         val response = document.path("paths").path("/orders/{id}").path("get").path("responses").path("200")
         assertEquals("""{"id":1,"name":"book"}""", response.example(document, "default").path("value").toString())
+    }
+
+    // ── security, in OpenAPI 3.0 and 3.1 ─────────────────────────────────────
+
+    private val bearer = bearerScheme { bearerFormat = "JWT" }
+    private val apiKey = apiKeyScheme(ApiKeyLocation.HEADER, "X-API-Key")
+    private val oauth = oauth2Scheme {
+        authorizationCode(
+            authorizationUrl = "https://auth.example.com/authorize",
+            tokenUrl = "https://auth.example.com/token",
+        ) {
+            scope("orders:read", "Read orders")
+            scope("orders:write", "Create and change orders")
+        }
+    }
+
+    private fun document(block: DocumentDsl.() -> Unit): DocumentSpec = DocumentDsl().apply(block).build()
+
+    /** The security of the [method] operation on [path], as JSON. */
+    private fun JsonNode.security(path: String, method: String = "get"): String =
+        path("paths").path(path).path(method).path("security").toString()
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `every kind of scheme is written to components, under its name`(version: SpecVersion) {
+        val allFlows = oauth2Scheme(name = "allFlows") {
+            description = "Every flow"
+            implicit(authorizationUrl = "https://auth.example.com/authorize") { scope("orders:read", "Read orders") }
+            password(tokenUrl = "https://auth.example.com/token")
+            clientCredentials(tokenUrl = "https://auth.example.com/token") { scope("orders:admin", "Manage orders") }
+            authorizationCode(
+                authorizationUrl = "https://auth.example.com/authorize",
+                tokenUrl = "https://auth.example.com/token",
+            ) {
+                refreshUrl = "https://auth.example.com/refresh"
+                scope("orders:read", "Read orders")
+            }
+        }
+        documented(HttpMethod.GET, "/orders") {
+            security(bearerScheme {
+                bearerFormat = "JWT"
+                description = "A token from the login endpoint"
+            })
+            security(basicScheme())
+            security(apiKeyScheme(ApiKeyLocation.QUERY, "key", name = "queryKey"))
+            security(allFlows)
+            security(openIdConnectScheme("https://auth.example.com/.well-known/openid-configuration"))
+        }
+
+        val schemes = customise(openApi(version)).path("components").path("securitySchemes")
+
+        assertEquals(
+            """{"bearerAuth":{"type":"http","description":"A token from the login endpoint",""" +
+                """"scheme":"bearer","bearerFormat":"JWT"},""" +
+                """"basicAuth":{"type":"http","scheme":"basic"},""" +
+                """"queryKey":{"type":"apiKey","name":"key","in":"query"},""" +
+                """"allFlows":{"type":"oauth2","description":"Every flow","flows":{""" +
+                """"implicit":{"authorizationUrl":"https://auth.example.com/authorize",""" +
+                """"scopes":{"orders:read":"Read orders"}},""" +
+                """"password":{"tokenUrl":"https://auth.example.com/token","scopes":{}},""" +
+                """"clientCredentials":{"tokenUrl":"https://auth.example.com/token",""" +
+                """"scopes":{"orders:admin":"Manage orders"}},""" +
+                """"authorizationCode":{"authorizationUrl":"https://auth.example.com/authorize",""" +
+                """"tokenUrl":"https://auth.example.com/token","refreshUrl":"https://auth.example.com/refresh",""" +
+                """"scopes":{"orders:read":"Read orders"}}}},""" +
+                """"openIdConnect":{"type":"openIdConnect",""" +
+                """"openIdConnectUrl":"https://auth.example.com/.well-known/openid-configuration"}}""",
+            schemes.toString(),
+        )
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `an operation's security lists each way to meet it, with the scopes it needs`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/orders") {
+            security(oauth.withScopes("orders:read", "orders:write"))
+            security(apiKey, bearer)
+        }
+
+        val document = customise(openApi(version))
+
+        assertEquals(
+            """[{"oauth2":["orders:read","orders:write"]},{"apiKeyAuth":[],"bearerAuth":[]}]""",
+            document.security("/orders"),
+        )
+        assertEquals(
+            listOf("oauth2", "apiKeyAuth", "bearerAuth"),
+            document.path("components").path("securitySchemes").names(),
+        )
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `an operation that needs no security has an empty security list`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/health") { noSecurity() }
+
+        val document = customise(openApi(version))
+
+        assertEquals("[]", document.security("/health"))
+        assertFalse(document.path("components").has("securitySchemes"), document.path("components").toString())
+    }
+
+    @Test
+    fun `a route that declares no security has none, and only the schemes routes use are in components`() {
+        basicScheme(name = "unused")
+        documented(HttpMethod.GET, "/orders") { security(bearer) }
+        documented(HttpMethod.GET, "/invoices") {}
+
+        val document = customise()
+
+        assertFalse(document.path("paths").path("/invoices").path("get").has("security"), document.toString())
+        assertEquals(listOf("bearerAuth"), document.path("components").path("securitySchemes").names())
+    }
+
+    @Test
+    fun `one scheme used by several routes, or equal schemes defined separately, are written once`() {
+        documented(HttpMethod.GET, "/orders") { security(bearerScheme()) }
+        documented(HttpMethod.GET, "/invoices") { security(bearerScheme()) }
+        documented(HttpMethod.GET, "/customers") { security(bearerScheme()) }
+
+        val schemes = customise().path("components").path("securitySchemes")
+
+        assertEquals("""{"bearerAuth":{"type":"http","scheme":"bearer"}}""", schemes.toString())
+    }
+
+    @Test
+    fun `a scheme already in components under the same name is kept`() {
+        val openApi = OpenAPI().components(
+            Components().addSecuritySchemes(
+                "bearerAuth",
+                SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").description("From the application"),
+            ),
+        )
+        documented(HttpMethod.GET, "/orders") { security(bearer) }
+
+        val document = customise(openApi)
+
+        assertEquals(
+            """{"bearerAuth":{"type":"http","description":"From the application","scheme":"bearer"}}""",
+            document.path("components").path("securitySchemes").toString(),
+        )
+        assertEquals("""[{"bearerAuth":[]}]""", document.security("/orders"))
+    }
+
+    @Test
+    fun `security springdoc already has on an operation is replaced only when the route declares its own`() {
+        val basicAuth = listOf(SecurityRequirement().addList("basicAuth"))
+        val openApi = OpenAPI().paths(
+            Paths()
+                .addPathItem("/orders", PathItem().get(Operation().security(basicAuth.toMutableList())))
+                .addPathItem("/invoices", PathItem().get(Operation().security(basicAuth.toMutableList())))
+                .addPathItem("/health", PathItem().get(Operation().security(basicAuth.toMutableList()))),
+        )
+        documented(HttpMethod.GET, "/orders") { security(bearer) }
+        documented(HttpMethod.GET, "/invoices") { summary = "List invoices" }
+        documented(HttpMethod.GET, "/health") { noSecurity() }
+
+        val document = customise(openApi)
+
+        assertEquals("""[{"bearerAuth":[]}]""", document.security("/orders"))
+        assertEquals("""[{"basicAuth":[]}]""", document.security("/invoices"))
+        assertEquals("[]", document.security("/health"))
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `the document's default security is its top-level security, and its schemes are in components`(
+        version: SpecVersion,
+    ) {
+        val document = customise(
+            openApi(version),
+            document = document {
+                security(bearer)
+                security(oauth.withScopes("orders:read"))
+            },
+        )
+
+        assertEquals("""[{"bearerAuth":[]},{"oauth2":["orders:read"]}]""", document.path("security").toString())
+        assertEquals(listOf("bearerAuth", "oauth2"), document.path("components").path("securitySchemes").names())
+    }
+
+    @Test
+    fun `the document's default security is added after the document's own, once`() {
+        val basic = basicScheme()
+        val openApi = OpenAPI().security(mutableListOf(SecurityRequirement().addList("basicAuth")))
+
+        val document = customise(
+            openApi,
+            document = document {
+                security(bearer)
+                security(basic)
+            },
+        )
+
+        assertEquals("""[{"basicAuth":[]},{"bearerAuth":[]}]""", document.path("security").toString())
+    }
+
+    @Test
+    fun `two different schemes with the same name fail the startup check`() {
+        documented(HttpMethod.GET, "/orders") { security(bearerScheme(name = "auth")) }
+        documented(HttpMethod.GET, "/invoices") { security(basicScheme(name = "auth")) }
+
+        val error = assertFailsWith<IllegalStateException> {
+            OpenApiBridge(jacksonObjectMapper(), routers).afterSingletonsInstantiated()
+        }
+
+        assertEquals(
+            "Two different security schemes are named \"auth\", and components/securitySchemes can hold only one " +
+                "of them: give each its own name",
+            error.message,
+        )
+    }
+
+    @Test
+    fun `a route's scheme and a different default scheme with the same name fail the startup check`() {
+        documented(HttpMethod.GET, "/orders") { security(bearerScheme { bearerFormat = "JWT" }) }
+
+        assertFailsWith<IllegalStateException> {
+            OpenApiBridge(jacksonObjectMapper(), routers, document { security(bearerScheme()) })
+                .afterSingletonsInstantiated()
+        }
+    }
+
+    @Test
+    fun `equal schemes defined separately pass the startup check`() {
+        documented(HttpMethod.GET, "/orders") { security(bearerScheme()) }
+        documented(HttpMethod.GET, "/invoices") { security(bearerScheme()) }
+
+        OpenApiBridge(jacksonObjectMapper(), routers, document { security(bearerScheme()) })
+            .afterSingletonsInstantiated()
     }
 }

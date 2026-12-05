@@ -1,6 +1,8 @@
 package io.github.andyrub18.openapi.springdoc
 
 import io.github.andyrub18.openapi.internal.MappingUtils
+import io.github.andyrub18.openapi.model.DocumentSpec
+import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 import io.github.andyrub18.openapi.webflux.DocumentedRoute
 import io.github.andyrub18.openapi.webflux.documentedRoutes
 import io.swagger.v3.oas.models.OpenAPI
@@ -25,20 +27,30 @@ import tools.jackson.databind.ObjectMapper
  * lists a functional route only when it carries springdoc's own annotations or route attributes, so this
  * customizer writes the paths itself. springdoc runs it after building the rest of the document. When
  * springdoc already has an operation for a route, the route's description is applied on top of it. Example
- * values are written as JSON by [objectMapper], the application's mapper.
+ * values are written as JSON by [objectMapper], the application's mapper. The security requirements of
+ * [document] are added to the document's top-level `security`.
  *
  * Once the application's beans are created, it checks that each `documents { }` follows a route that can be
- * documented, so that a misplaced one fails the application's startup.
+ * documented, so that a misplaced one fails the application's startup, and that no two different security
+ * schemes have the same name.
  */
-class OpenApiBridge(
-    objectMapper: ObjectMapper
+class OpenApiBridge internal constructor(
+    objectMapper: ObjectMapper,
+    private val document: DocumentSpec,
 ) : OpenApiCustomizer, ApplicationContextAware, SmartInitializingSingleton {
 
     private val bridge = RouterOperationBridge(objectMapper)
     private var routerFunctions: () -> List<RouterFunction<*>> = { emptyList() }
 
+    /** A bridge without document-wide settings. */
+    constructor(objectMapper: ObjectMapper) : this(objectMapper, DocumentSpec())
+
     /** A bridge that documents [routerFunctions] instead of the application's router beans. */
-    internal constructor(objectMapper: ObjectMapper, routerFunctions: List<RouterFunction<*>>) : this(objectMapper) {
+    internal constructor(
+        objectMapper: ObjectMapper,
+        routerFunctions: List<RouterFunction<*>>,
+        document: DocumentSpec = DocumentSpec(),
+    ) : this(objectMapper, document) {
         this.routerFunctions = { routerFunctions }
     }
 
@@ -48,10 +60,18 @@ class OpenApiBridge(
     }
 
     override fun afterSingletonsInstantiated() {
-        routes().forEach { operationMethod(it) }
+        val routes = routes()
+        routes.forEach { operationMethod(it) }
+        checkSchemeNames(document.security + routes.flatMap { it.spec.security.orEmpty() })
     }
 
     override fun customise(openApi: OpenAPI) {
+        // Added to, not replacing, what the application or springdoc's properties set: springdoc runs
+        // customizers in no set order
+        val existing = openApi.security.orEmpty()
+        val added = document.security.map { securityRequirement(it, openApi) }.filter { it !in existing }
+        if (added.isNotEmpty()) openApi.security = (existing + added).toMutableList()
+
         val paths = openApi.paths ?: Paths().also { openApi.paths = it }
         routes().forEach { route ->
             val path = MappingUtils.openApiPath(route.path)
@@ -68,6 +88,16 @@ class OpenApiBridge(
     }
 
     private fun routes(): List<DocumentedRoute> = routerFunctions().flatMap { it.documentedRoutes() }
+
+    /** Fails if two different schemes have the same name, since `components/securitySchemes` can hold one. */
+    private fun checkSchemeNames(requirements: List<SecurityRequirementSpec>) {
+        requirements.flatMap { it.schemes.keys }.distinct().groupBy { it.name }.forEach { (name, schemes) ->
+            check(schemes.size == 1) {
+                "Two different security schemes are named \"$name\", and components/securitySchemes can hold " +
+                    "only one of them: give each its own name"
+            }
+        }
+    }
 
     /** The OpenAPI operation for the route's method: Spring also accepts methods OpenAPI has no operation for. */
     private fun operationMethod(route: DocumentedRoute): PathItem.HttpMethod {

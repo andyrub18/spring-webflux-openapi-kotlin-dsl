@@ -7,7 +7,14 @@ import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestShapeDto
 import io.github.andyrub18.openapi.fixtures.TestSquareDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
+import io.github.andyrub18.openapi.model.ApiKeyLocation
+import io.github.andyrub18.openapi.model.ApiKeySecurityScheme
+import io.github.andyrub18.openapi.model.HttpSecurityScheme
+import io.github.andyrub18.openapi.model.OAuth2FlowSpec
+import io.github.andyrub18.openapi.model.OAuth2FlowType
+import io.github.andyrub18.openapi.model.OpenIdConnectSecurityScheme
 import io.github.andyrub18.openapi.model.ParameterLocation
+import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 import org.springframework.http.HttpStatus
 import java.time.LocalDate
 import kotlin.reflect.typeOf
@@ -339,5 +346,221 @@ class OperationDslTest {
             assertTrue(error.message.orEmpty().startsWith("OpenAPI ignores a header parameter named \"$name\""))
         }
         assertEquals("Accept", queryParameter<String?>("Accept").name)
+    }
+
+    // ── security schemes ──────────────────────────────────────────────────────
+
+    private val oauth = oauth2Scheme {
+        authorizationCode(
+            authorizationUrl = "https://auth.example.com/authorize",
+            tokenUrl = "https://auth.example.com/token",
+        ) {
+            scope("orders:read", "Read orders")
+            scope("orders:write", "Create and change orders")
+        }
+        clientCredentials(tokenUrl = "https://auth.example.com/token") { scope("orders:admin", "Manage orders") }
+    }
+
+    @Test
+    fun `bearer, basic, API key and OpenID Connect schemes keep what they're given, under default names`() {
+        val discovery = "https://auth.example.com/.well-known/openid-configuration"
+
+        assertEquals(
+            HttpSecurityScheme("bearerAuth", "bearer", bearerFormat = "JWT", description = "A token"),
+            bearerScheme {
+                bearerFormat = "JWT"
+                description = "A token"
+            },
+        )
+        assertEquals(HttpSecurityScheme("basicAuth", "basic"), basicScheme())
+        assertEquals(
+            ApiKeySecurityScheme("apiKeyAuth", ApiKeyLocation.HEADER, "X-API-Key"),
+            apiKeyScheme(ApiKeyLocation.HEADER, "X-API-Key"),
+        )
+        assertEquals(OpenIdConnectSecurityScheme("openIdConnect", discovery), openIdConnectScheme(discovery))
+        assertEquals("admin", basicScheme(name = "admin").name)
+    }
+
+    @Test
+    fun `an OAuth2 scheme keeps its flows, with their URLs and scopes in order`() {
+        val scheme = oauth2Scheme(name = "auth") {
+            description = "Our identity provider"
+            implicit(authorizationUrl = "https://auth.example.com/authorize")
+            password(tokenUrl = "https://auth.example.com/token") {
+                refreshUrl = "https://auth.example.com/refresh"
+                scope("b", "Second letter")
+                scope("a", "First letter")
+            }
+        }
+
+        assertEquals("auth", scheme.name)
+        assertEquals("Our identity provider", scheme.description)
+        assertEquals(
+            listOf(
+                OAuth2FlowSpec(OAuth2FlowType.IMPLICIT, authorizationUrl = "https://auth.example.com/authorize"),
+                OAuth2FlowSpec(
+                    OAuth2FlowType.PASSWORD,
+                    tokenUrl = "https://auth.example.com/token",
+                    refreshUrl = "https://auth.example.com/refresh",
+                    scopes = mapOf("b" to "Second letter", "a" to "First letter"),
+                ),
+            ),
+            scheme.flows,
+        )
+        assertEquals(listOf("b", "a"), scheme.flows[1].scopes.keys.toList())
+    }
+
+    @Test
+    fun `an OAuth2 scheme needs a flow, defines each flow once and each scope once in a flow`() {
+        val noFlow = assertFailsWith<IllegalArgumentException> { oauth2Scheme {} }
+        assertEquals(
+            "OAuth2 scheme \"oauth2\" has no flow: define authorizationCode, clientCredentials, password or implicit",
+            noFlow.message,
+        )
+
+        val twice = assertFailsWith<IllegalArgumentException> {
+            oauth2Scheme {
+                clientCredentials(tokenUrl = "https://auth.example.com/token")
+                clientCredentials(tokenUrl = "https://other.example.com/token")
+            }
+        }
+        assertEquals("The clientCredentials flow is defined twice in this scheme", twice.message)
+
+        val scope = assertFailsWith<IllegalArgumentException> {
+            oauth2Scheme {
+                implicit(authorizationUrl = "https://auth.example.com/authorize") {
+                    scope("orders:read", "Read orders")
+                    scope("orders:read", "Read the orders")
+                }
+            }
+        }
+        assertEquals("Scope \"orders:read\" is defined twice in this flow", scope.message)
+    }
+
+    @Test
+    fun `withScopes takes only scopes one of the OAuth2 scheme's flows defines`() {
+        assertEquals(listOf("orders:read", "orders:admin"), oauth.withScopes("orders:read", "orders:admin").scopes)
+
+        val error = assertFailsWith<IllegalArgumentException> { oauth.withScopes("orders:reed") }
+        assertEquals("Scope \"orders:reed\" isn't defined by any flow of OAuth2 scheme \"oauth2\"", error.message)
+    }
+
+    @Test
+    fun `withScopes on an OpenID Connect scheme takes any scope, since its provider defines them`() {
+        val oidc = openIdConnectScheme("https://auth.example.com/.well-known/openid-configuration")
+
+        assertEquals(listOf("openid", "orders"), oidc.withScopes("openid", "orders").scopes)
+    }
+
+    @Test
+    fun `a scheme's name must be usable as a key in components`() {
+        val error = assertFailsWith<IllegalArgumentException> { bearerScheme(name = "bearer auth") }
+        assertTrue(error.message.orEmpty().startsWith("A security scheme's name, its key in components"))
+
+        assertEquals("my.auth-2_b", bearerScheme(name = "my.auth-2_b").name)
+    }
+
+    // ── security requirements ─────────────────────────────────────────────────
+
+    private val bearer = bearerScheme()
+    private val apiKey = apiKeyScheme(ApiKeyLocation.HEADER, "X-API-Key")
+
+    @Test
+    fun `each security call is a way to meet the operation's security, and needs all its schemes`() {
+        val spec = operation {
+            security(oauth.withScopes("orders:read"))
+            security(apiKey, bearer)
+        }
+
+        assertEquals(
+            listOf(
+                SecurityRequirementSpec(mapOf(oauth to listOf("orders:read"))),
+                SecurityRequirementSpec(mapOf(apiKey to emptyList(), bearer to emptyList())),
+            ),
+            spec.security,
+        )
+    }
+
+    @Test
+    fun `an operation's security is null unless set, and empty with noSecurity`() {
+        assertNull(operation {}.security)
+        assertEquals(emptyList(), operation { noSecurity() }.security)
+    }
+
+    @Test
+    fun `an operation can't call both noSecurity and security`() {
+        val message = "An operation can't call both noSecurity(), which means it needs no authentication, " +
+            "and security(...)"
+
+        val after = assertFailsWith<IllegalStateException> {
+            operation {
+                noSecurity()
+                security(bearer)
+            }
+        }
+        assertEquals(message, after.message)
+        val before = assertFailsWith<IllegalStateException> {
+            operation {
+                security(bearer)
+                noSecurity()
+            }
+        }
+        assertEquals(message, before.message)
+    }
+
+    @Test
+    fun `a security requirement declared twice is rejected, whatever the order of its schemes and scopes`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            operation {
+                security(apiKey, oauth.withScopes("orders:read", "orders:write"))
+                security(oauth.withScopes("orders:write", "orders:read"), apiKey)
+            }
+        }
+        assertEquals(
+            "The security requirement oauth2 with orders:write, orders:read and apiKeyAuth is declared twice",
+            error.message,
+        )
+
+        val spec = operation {
+            security(oauth.withScopes("orders:read"))
+            security(oauth.withScopes("orders:write"))
+        }
+        assertEquals(2, spec.security!!.size)
+    }
+
+    @Test
+    fun `a security call that names a scheme twice, or none, is rejected`() {
+        val twice = assertFailsWith<IllegalArgumentException> {
+            operation { security(oauth.withScopes("orders:read"), oauth.withScopes("orders:write")) }
+        }
+        assertEquals(
+            "security(...) names scheme \"oauth2\" twice: list each scheme once, with all the scopes it needs",
+            twice.message,
+        )
+
+        val none = assertFailsWith<IllegalArgumentException> { operation { security() } }
+        assertEquals("security() needs a scheme: for an operation that needs none, call noSecurity()", none.message)
+    }
+
+    @Test
+    fun `the document's default security is declared the same way`() {
+        val document = DocumentDsl().apply {
+            security(bearer)
+            security(oauth.withScopes("orders:read"))
+        }.build()
+
+        assertEquals(
+            listOf(
+                SecurityRequirementSpec(mapOf(bearer to emptyList())),
+                SecurityRequirementSpec(mapOf(oauth to listOf("orders:read"))),
+            ),
+            document.security,
+        )
+        assertFailsWith<IllegalArgumentException> {
+            DocumentDsl().apply {
+                security(bearer)
+                security(bearer)
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 package io.github.andyrub18.openapi.springdoc
 
+import io.github.andyrub18.openapi.dsl.DocumentDsl
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
@@ -14,8 +15,9 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 object OpenApiFactory {
     /**
      * Creates an OpenApiBridge that writes example values with [objectMapper]. Pass the application's
-     * mapper, so that examples look like its responses.
+     * mapper, so that examples look like its responses. [block] sets what applies to the whole document,
+     * such as the security every operation needs unless it declares its own.
      */
-    fun bridge(objectMapper: ObjectMapper = jacksonObjectMapper()): OpenApiBridge =
-        OpenApiBridge(objectMapper)
+    fun bridge(objectMapper: ObjectMapper = jacksonObjectMapper(), block: DocumentDsl.() -> Unit = {}): OpenApiBridge =
+        OpenApiBridge(objectMapper, DocumentDsl().apply(block).build())
 }
