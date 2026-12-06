@@ -118,7 +118,15 @@ class OpenApiIntegrationTest {
         fun invoiceRoutes() = coRouter {
             "/invoices".nest {
                 POST(accept(MediaType.APPLICATION_JSON)) { ServerResponse.ok().buildAndAwait() }
-                documents { operationId = "createInvoice" }
+                documents {
+                    operationId = "createInvoice"
+                    response(HttpStatus.CREATED) {
+                        header<URI>("Location") {
+                            description = "The new invoice's URL"
+                            example = URI("https://api.example.com/invoices/7")
+                        }
+                    }
+                }
                 HEAD("/{id}") { ServerResponse.ok().buildAndAwait() }
                 documents { operationId = "checkInvoice" }
             }
@@ -365,5 +373,15 @@ class OpenApiIntegrationTest {
         val error = assertFailsWith<IllegalStateException> { start(ConflictingSchemesApp::class.java) }
 
         assertContains(error.message.orEmpty(), "Two different security schemes are named \"auth\"")
+    }
+
+    @Test
+    fun `a response's headers are served with their schema and example`() {
+        val headers = paths.path("/invoices").path("post").path("responses").path("201").path("headers")
+        assertEquals(
+            """{"Location":{"description":"The new invoice's URL","required":true,""" +
+                """"schema":{"type":"string","format":"uri"},"example":"https://api.example.com/invoices/7"}}""",
+            headers.toString(),
+        )
     }
 }

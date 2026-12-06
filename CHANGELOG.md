@@ -12,6 +12,9 @@ installed a build from this repository.
 
 ### Added
 
+- Response headers: `header<T>(name) { }` in a response's block, or `responseHeader<T>` at top level to
+  share them with `headers(...)`. The type becomes the schema, a nullable type makes the header optional,
+  and the example has the header's type.
 - Security requirements. Schemes are defined once with `bearerScheme`, `basicScheme`, `apiKeyScheme`,
   `oauth2Scheme` and `openIdConnectScheme`. A route requires them in `documents { }` with `security(...)`,
   OAuth2 and OpenID Connect ones with `withScopes(...)`, or needs none with `noSecurity()`. A default for
