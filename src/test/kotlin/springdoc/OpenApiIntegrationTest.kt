@@ -9,10 +9,12 @@ import io.github.andyrub18.openapi.dsl.oauth2Scheme
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestNoteDto
+import io.github.andyrub18.openapi.fixtures.TestOrderId
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
+import io.github.andyrub18.openapi.fixtures.TestTotalDto
 import io.github.andyrub18.openapi.model.ApiKeyLocation
 import io.github.andyrub18.openapi.webflux.documents
 import org.junit.jupiter.api.AfterAll
@@ -110,6 +112,14 @@ class OpenApiIntegrationTest {
             documents {
                 operationId = "updateOrderNote"
                 requestBody(body<TestNoteDto>())
+            }
+            GET("/orders/{id}/total") { ServerResponse.ok().build() }
+            documents {
+                operationId = "getOrderTotal"
+                queryParameter<ULong?>("since") { example = ULong.MAX_VALUE }
+                response(HttpStatus.OK, body<TestTotalDto> {
+                    example("total") { value = TestTotalDto(TestOrderId(42), cents = 4_000_000_000u) }
+                })
             }
             GET("/health") { ServerResponse.ok().build() }
         }
@@ -383,5 +393,14 @@ class OpenApiIntegrationTest {
                 """"schema":{"type":"string","format":"uri"},"example":"https://api.example.com/invoices/7"}}""",
             headers.toString(),
         )
+    }
+
+    @Test
+    fun `examples of Kotlin types are written by the application's mapper, with Jackson's Kotlin module`() {
+        val total = document.path("components").path("examples").path("total").path("value")
+        assertEquals("""{"orderId":42,"cents":4000000000}""", total.toString())
+        val since = paths.path("/orders/{id}/total").path("get").path("parameters").path(1)
+        assertEquals("since", since.path("name").asText())
+        assertEquals("18446744073709551615", since.path("example").toString())
     }
 }

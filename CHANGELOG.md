@@ -29,6 +29,11 @@ installed a build from this repository.
 
 ### Changed
 
+- The library no longer brings Jackson 3 or its Kotlin module, which Spring Boot then added to the
+  application's own mapper: the application provides them, as it does Spring and springdoc. Add
+  `tools.jackson.module:jackson-module-kotlin` if your application doesn't have it, so that examples of
+  Kotlin types such as `UInt` and value classes are written correctly.
+- `OpenApiFactory.bridge(mapper)` requires the mapper: pass your application's `JsonMapper`.
 - In `requestBody { }`, `addContent(body)` is renamed `content(body)`, as in a response's block.
 - Only the DSL creates specs: the constructors and `copy()` of `OperationSpec`, `ParameterSpec`,
   `HeaderSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec`, and the security
