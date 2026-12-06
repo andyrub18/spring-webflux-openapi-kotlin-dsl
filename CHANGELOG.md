@@ -12,6 +12,11 @@ installed a build from this repository.
 
 ### Added
 
+- Kotlin's unsigned integers and `Byte` are documented as integers in their own range, in the `uint8`,
+  `uint16`, `uint32`, `uint64` and `int8` formats, instead of as the JVM types they compile to: an `int32`
+  for a `UInt`, a base64 string for a `UByte` or `Byte`. `OpenApiBridge` does this as a swagger-core
+  `ModelConverter`, which springdoc registers, so it applies to your controllers' classes too. Declare the
+  bean's type as `OpenApiBridge`.
 - Response headers: `header<T>(name) { }` in a response's block, or `responseHeader<T>` at top level to
   share them with `headers(...)`. The type becomes the schema, a nullable type makes the header optional,
   and the example has the header's type.

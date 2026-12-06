@@ -1,6 +1,7 @@
 package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.github.andyrub18.openapi.dsl.DocumentDsl
 import io.github.andyrub18.openapi.dsl.OperationDsl
 import io.github.andyrub18.openapi.dsl.apiKeyScheme
@@ -9,6 +10,8 @@ import io.github.andyrub18.openapi.dsl.bearerScheme
 import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.dsl.oauth2Scheme
 import io.github.andyrub18.openapi.dsl.openIdConnectScheme
+import io.github.andyrub18.openapi.fixtures.TestCodeDto
+import io.github.andyrub18.openapi.fixtures.TestCountersDto
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestEventDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
@@ -20,12 +23,16 @@ import io.github.andyrub18.openapi.fixtures.TestStatus
 import io.github.andyrub18.openapi.model.ApiKeyLocation
 import io.github.andyrub18.openapi.model.DocumentSpec
 import io.github.andyrub18.openapi.webflux.documents
+import io.swagger.v3.core.converter.AnnotatedType
+import io.swagger.v3.core.converter.ModelConverters
+import io.swagger.v3.core.converter.ResolvedSchema
 import io.swagger.v3.core.util.Json
 import io.swagger.v3.core.util.Json31
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.SpecVersion
 import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.examples.Example
+import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.PathItem
 import io.swagger.v3.oas.models.Paths
@@ -36,6 +43,9 @@ import io.swagger.v3.oas.models.security.SecurityRequirement
 import io.swagger.v3.oas.models.security.SecurityScheme
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.springdoc.core.converters.KotlinInlineClassUnwrappingConverter
+import org.springdoc.core.properties.SpringDocConfigProperties
+import org.springdoc.core.providers.ObjectMapperProvider
 import org.springdoc.core.utils.SpringDocAnnotationsUtils
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
@@ -50,6 +60,9 @@ import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.reflect.KType
+import kotlin.reflect.jvm.javaType
+import kotlin.reflect.typeOf
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -64,6 +77,9 @@ class OpenApiBridgeTest {
     fun setUp() {
         // springdoc clears its per-thread schema cache after each document; these tests run outside it
         SpringDocAnnotationsUtils.clearCache(null)
+        // As springdoc does when Jackson 2's Kotlin module is on the classpath, as the README asks: without it,
+        // a value class property such as a UInt has a mangled name
+        listOf(Json.mapper(), Json31.mapper()).forEach { it.registerModule(KotlinModule.Builder().build()) }
     }
 
     /** The application's router beans, which [customise] gives the bridge. */
@@ -81,15 +97,33 @@ class OpenApiBridgeTest {
      * Runs the library's customizer on [openApi], as springdoc does, given the application's [routers],
      * [mapper] and what applies to the whole [document], and returns the JSON swagger-core writes, with the
      * mapper springdoc uses for the document's OpenAPI version.
+     *
+     * As in an application, the bridge is also one of swagger-core's model converters, behind springdoc's
+     * Kotlin converter: springdoc adds the application's `ModelConverter` beans, the bridge among them, before
+     * its own auto-configured ones, and swagger-core runs the converter added last first.
      */
     private fun customise(
         openApi: OpenAPI = OpenAPI(),
         mapper: ObjectMapper = jacksonObjectMapper(),
         document: DocumentSpec = DocumentSpec(),
     ): JsonNode {
-        OpenApiBridge(mapper, routers, document).customise(openApi)
-        val writer = if (openApi.specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
-        return writer.readTree(writer.writeValueAsString(openApi))
+        val bridge = OpenApiBridge(mapper, routers, document)
+        val converters = ModelConverters.getInstance(openApi.specVersion == SpecVersion.V31)
+        val kotlinConverter = KotlinInlineClassUnwrappingConverter(ObjectMapperProvider(SpringDocConfigProperties()))
+        val added = listOf(bridge, kotlinConverter)
+        added.forEach(converters::addConverter)
+        try {
+            bridge.customise(openApi)
+        } finally {
+            added.forEach(converters::removeConverter)
+        }
+        return openApi.toJson()
+    }
+
+    /** The JSON swagger-core writes for this document, with the mapper springdoc uses for its OpenAPI version. */
+    private fun OpenAPI.toJson(): JsonNode {
+        val writer = if (specVersion == SpecVersion.V31) Json31.mapper() else Json.mapper()
+        return writer.readTree(writer.writeValueAsString(this))
     }
 
     private fun openApi(version: SpecVersion): OpenAPI =
@@ -525,6 +559,130 @@ class OpenApiBridgeTest {
         val document = customise()
 
         assertEquals(listOf("TestResponseDto"), document.path("components").path("schemas").names())
+    }
+
+    // ── Kotlin integers, in OpenAPI 3.0 and 3.1 ──────────────────────────────
+
+    private val uint8 = """{"type":"integer","format":"uint8","minimum":0,"maximum":255}"""
+    private val uint16 = """{"type":"integer","format":"uint16","minimum":0,"maximum":65535}"""
+    private val uint32 = """{"type":"integer","format":"uint32","minimum":0,"maximum":4294967295}"""
+    private val uint64 = """{"type":"integer","format":"uint64","minimum":0,"maximum":18446744073709551615}"""
+    private val int8 = """{"type":"integer","format":"int8","minimum":-128,"maximum":127}"""
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `unsigned integers and Byte are integers in their own range, as parameters and headers`(
+        version: SpecVersion,
+    ) {
+        documented(HttpMethod.GET, "/counters") {
+            queryParameter<UByte>("small")
+            queryParameter<UShort?>("medium")
+            queryParameter<UInt>("large")
+            queryParameter<ULong>("huge")
+            queryParameter<Byte>("signed")
+            queryParameter<List<UInt>?>("history")
+            response(HttpStatus.OK) { header<UInt?>("X-Remaining") }
+        }
+
+        val document = customise(openApi(version))
+
+        assertJsonEquals(
+            """[{"name":"small","in":"query","required":true,"schema":$uint8},""" +
+                """{"name":"medium","in":"query","schema":$uint16},""" +
+                """{"name":"large","in":"query","required":true,"schema":$uint32},""" +
+                """{"name":"huge","in":"query","required":true,"schema":$uint64},""" +
+                """{"name":"signed","in":"query","required":true,"schema":$int8},""" +
+                """{"name":"history","in":"query","schema":{"type":"array","items":$uint32}}]""",
+            document.parameters("/counters"),
+        )
+        assertJsonEquals("""{"X-Remaining":{"schema":$uint32}}""", document.headers("/counters", "200"))
+        assertFalse(document.path("components").has("schemas"), document.path("components").toString())
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `a class's unsigned and Byte properties are integers in their own range, under their JSON names`(
+        version: SpecVersion,
+    ) {
+        documented(HttpMethod.GET, "/counters") {
+            response(HttpStatus.OK, body<TestCountersDto>())
+        }
+
+        val document = customise(openApi(version))
+
+        assertJsonEquals(
+            """{"small":$uint8,"medium":$uint16,"large":$uint32,"huge":$uint64,"optional":$uint32,"signed":$int8,""" +
+                """"history":{"type":"array","items":$uint32},""" +
+                """"totals":{"type":"object","additionalProperties":$uint64},""" +
+                """"renamed":$uint32,"plain":{"type":"integer","format":"int32"}}""",
+            document.path("components").path("schemas").path("TestCountersDto").path("properties").toString(),
+        )
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `a generic class's properties of an unsigned type argument are integers in its range`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/history") {
+            response(HttpStatus.OK, body<TestPageDto<UInt>>())
+        }
+
+        val document = customise(openApi(version))
+        val page = document.path("paths").path("/history").path("get").path("responses").path("200").contentSchema()
+            .resolveIn(document)
+
+        assertJsonEquals("""{"type":"array","items":$uint32}""", page.path("properties").path("items").toString())
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `a body of an unsigned type, or of a list or map of one, is an integer in its range`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/counters/large") { response(HttpStatus.OK, body<UInt>()) }
+        documented(HttpMethod.GET, "/counters/history") { response(HttpStatus.OK, body<List<UInt>>()) }
+        documented(HttpMethod.GET, "/counters/totals") { response(HttpStatus.OK, body<Map<String, ULong>>()) }
+
+        val document = customise(openApi(version))
+        fun schema(path: String) =
+            document.path("paths").path(path).path("get").path("responses").path("200").contentSchema().toString()
+
+        assertJsonEquals(uint32, schema("/counters/large"))
+        assertJsonEquals("""{"type":"array","items":$uint32}""", schema("/counters/history"))
+        assertJsonEquals("""{"type":"object","additionalProperties":$uint64}""", schema("/counters/totals"))
+        assertFalse(document.path("components").has("schemas"), document.path("components").toString())
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `an unsigned property whose schema an annotation sets keeps it`(version: SpecVersion) {
+        documented(HttpMethod.GET, "/codes") { response(HttpStatus.OK, body<TestCodeDto>()) }
+
+        val document = customise(openApi(version))
+
+        assertJsonEquals(
+            """{"code":{"type":"string"}}""",
+            document.path("components").path("schemas").path("TestCodeDto").path("properties").toString(),
+        )
+    }
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `in front of swagger-core alone, the bridge documents unsigned integers and the classes that use them`(
+        version: SpecVersion,
+    ) {
+        // As when springdoc's Kotlin converter is turned off, or runs after the bridge: the bridge sees a UInt
+        // itself, not the Int it wraps
+        val converters = ModelConverters(version == SpecVersion.V31)
+        converters.addConverter(OpenApiBridge(jacksonObjectMapper(), emptyList()))
+        val writer = if (version == SpecVersion.V31) Json31.mapper() else Json.mapper()
+        fun resolve(type: KType): ResolvedSchema =
+            converters.resolveAsResolvedSchema(AnnotatedType(type.javaType).resolveAsRef(true))
+        fun Schema<*>.json(): String = writer.writeValueAsString(this)
+
+        assertJsonEquals(uint32, resolve(typeOf<UInt>()).schema.json())
+        assertJsonEquals("""{"type":"array","items":$uint32}""", resolve(typeOf<List<UInt>>()).schema.json())
+        val counters = resolve(typeOf<TestCountersDto>()).referencedSchemas.getValue("TestCountersDto")
+        assertJsonEquals(uint8, counters.properties.getValue("small").json())
+        assertJsonEquals(uint32, counters.properties.getValue("optional").json())
+        assertJsonEquals("""{"type":"array","items":$uint32}""", counters.properties.getValue("history").json())
     }
 
     // ── examples, in OpenAPI 3.0 and 3.1 ─────────────────────────────────────

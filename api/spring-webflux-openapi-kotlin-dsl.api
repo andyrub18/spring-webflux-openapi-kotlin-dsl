@@ -384,9 +384,10 @@ public abstract class io/github/andyrub18/openapi/model/SecuritySchemeSpec : io/
 	public abstract fun getName ()Ljava/lang/String;
 }
 
-public final class io/github/andyrub18/openapi/springdoc/OpenApiBridge : org/springdoc/core/customizers/OpenApiCustomizer, org/springframework/beans/factory/SmartInitializingSingleton, org/springframework/context/ApplicationContextAware {
+public final class io/github/andyrub18/openapi/springdoc/OpenApiBridge : io/swagger/v3/core/converter/ModelConverter, org/springdoc/core/customizers/OpenApiCustomizer, org/springframework/beans/factory/SmartInitializingSingleton, org/springframework/context/ApplicationContextAware {
 	public fun afterSingletonsInstantiated ()V
 	public fun customise (Lio/swagger/v3/oas/models/OpenAPI;)V
+	public fun resolve (Lio/swagger/v3/core/converter/AnnotatedType;Lio/swagger/v3/core/converter/ModelConverterContext;Ljava/util/Iterator;)Lio/swagger/v3/oas/models/media/Schema;
 	public fun setApplicationContext (Lorg/springframework/context/ApplicationContext;)V
 }
 

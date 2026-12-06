@@ -1,8 +1,18 @@
 package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
+import io.swagger.v3.core.util.Json
+import kotlin.test.assertEquals
 
 private const val SCHEMA_REF_PREFIX = "#/components/schemas/"
+
+/**
+ * Asserts that [actual] is the JSON [expected], whatever the order of each object's fields: swagger-core writes
+ * a schema's fields in an order of its own, which differs between OpenAPI 3.0 and 3.1.
+ */
+fun assertJsonEquals(expected: String, actual: String) {
+    assertEquals(Json.mapper().readTree(expected), Json.mapper().readTree(actual))
+}
 
 /** The names of this object's fields, in order. */
 fun JsonNode.names(): List<String> = fieldNames().asSequence().toList()

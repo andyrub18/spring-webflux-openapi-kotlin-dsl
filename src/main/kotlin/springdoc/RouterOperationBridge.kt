@@ -168,6 +168,8 @@ internal class RouterOperationBridge(
     private fun schemaOf(kType: KType, openApi: OpenAPI): Schema<*>? {
         val components = openApi.components ?: Components().also { openApi.components = it }
         return SpringDocAnnotationsUtils.extractSchema(components, kType.javaType, null, null, openApi.specVersion)
+            // springdoc's Kotlin converter documents a UInt as the Int it wraps, before the bridge's sees it
+            ?.also { KotlinIntegerSchemas.document(it, kType) }
     }
 
     /**

@@ -5,7 +5,11 @@ import io.github.andyrub18.openapi.model.DocumentSpec
 import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 import io.github.andyrub18.openapi.webflux.DocumentedRoute
 import io.github.andyrub18.openapi.webflux.documentedRoutes
+import io.swagger.v3.core.converter.AnnotatedType
+import io.swagger.v3.core.converter.ModelConverter
+import io.swagger.v3.core.converter.ModelConverterContext
 import io.swagger.v3.oas.models.OpenAPI
+import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.PathItem
 import io.swagger.v3.oas.models.Paths
@@ -33,11 +37,15 @@ import tools.jackson.databind.ObjectMapper
  * Once the application's beans are created, it checks that each `documents { }` follows a route that can be
  * documented, so that a misplaced one fails the application's startup, and that no two different security
  * schemes have the same name.
+ *
+ * It's also a swagger-core model converter, which springdoc registers as it does every `ModelConverter` bean:
+ * it documents Kotlin's unsigned integers and `Byte` as the numbers Jackson writes, rather than as the JVM
+ * types they compile to.
  */
 public class OpenApiBridge internal constructor(
     objectMapper: ObjectMapper,
     private val document: DocumentSpec,
-) : OpenApiCustomizer, ApplicationContextAware, SmartInitializingSingleton {
+) : OpenApiCustomizer, ApplicationContextAware, SmartInitializingSingleton, ModelConverter {
 
     private val bridge = RouterOperationBridge(objectMapper)
     private var routerFunctions: () -> List<RouterFunction<*>> = { emptyList() }
@@ -83,6 +91,18 @@ public class OpenApiBridge internal constructor(
             }
         }
     }
+
+    /**
+     * swagger-core's model converter step, which corrects the schemas of Kotlin's unsigned integers and `Byte`:
+     * each is an integer in its own range, rather than the JVM type it compiles to. springdoc adds every
+     * `ModelConverter` bean to swagger-core's converters, so this applies to every schema springdoc builds,
+     * your controllers' included.
+     */
+    override fun resolve(
+        type: AnnotatedType,
+        context: ModelConverterContext,
+        chain: Iterator<ModelConverter>,
+    ): Schema<*>? = KotlinIntegerSchemas.resolve(type, context, chain)
 
     private fun routes(): List<DocumentedRoute> = routerFunctions().flatMap { it.documentedRoutes() }
 
