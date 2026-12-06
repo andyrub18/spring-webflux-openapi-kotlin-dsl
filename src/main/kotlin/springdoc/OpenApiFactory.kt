@@ -4,12 +4,12 @@ import io.github.andyrub18.openapi.dsl.DocumentDsl
 import tools.jackson.databind.ObjectMapper
 
 /**
- * Creates the bean that adds documented routes to springdoc's OpenAPI document.
- *
- * Usage in a Spring Boot app:
+ * Creates the bean that adds documented routes to springdoc's OpenAPI document. Spring Boot's auto-configuration
+ * registers one. An application declares its own to set what applies to the whole document, with
+ * `OpenApiBridge` as the bean's type, so that springdoc also finds it among its model converters:
  *
  *   @Bean
- *   fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+ *   fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) { security(bearer) }
  */
 public object OpenApiFactory {
     /**

@@ -12,6 +12,10 @@ installed a build from this repository.
 
 ### Added
 
+- Spring Boot auto-configuration, `OpenApiDslAutoConfiguration`: it registers `OpenApiBridge` with the
+  application's `JsonMapper`, in a reactive web application with springdoc on, so applications no longer
+  declare a bean. Declare it yourself with `OpenApiFactory.bridge(mapper) { }` to set what applies to the
+  whole document, and the auto-configuration backs off.
 - Kotlin's unsigned integers and `Byte` are documented as integers in their own range, in the `uint8`,
   `uint16`, `uint32`, `uint64` and `int8` formats, instead of as the JVM types they compile to: an `int32`
   for a `UInt`, a base64 string for a `UByte` or `Byte`. `OpenApiBridge` does this as a swagger-core

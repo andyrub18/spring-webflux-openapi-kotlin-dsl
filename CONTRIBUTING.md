@@ -37,18 +37,19 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `HeaderSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
 | `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
-| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, the one bean applications register: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it, and adds the document's default security; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name. Also a swagger-core `ModelConverter`, which springdoc registers, that hands each type to `KotlinIntegerSchemas` |
+| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, registered by `OpenApiDslAutoConfiguration` unless the application declares its own: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it, and adds the document's default security; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name. Also a swagger-core `ModelConverter`, which springdoc registers, that hands each type to `KotlinIntegerSchemas` |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `Header`, `MediaType`), with the schemas of bodies, parameters and headers resolved by springdoc and examples added to `components/examples` |
 | `src/main/kotlin/springdoc/KotlinIntegerSchemas.kt` | Documents Kotlin's unsigned integers and `Byte` as integers in their own range, rather than as the JVM types they compile to: a model converter step that corrects a Kotlin class's properties and an unsigned type itself, and the correction `RouterOperationBridge` applies to the types the DSL declares |
 | `src/main/kotlin/springdoc/SecurityBridge.kt` | Converts security schemes and requirements into swagger-core's `SecurityScheme` and `SecurityRequirement`, adding the schemes in use to `components/securitySchemes` |
-| `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document |
+| `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document, for the auto-configuration and for applications that declare their own |
+| `src/main/kotlin/autoconfigure/OpenApiDslAutoConfiguration.kt` | Spring Boot auto-configuration, listed in `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`: registers `OpenApiBridge` with the application's `JsonMapper`, in a reactive web application with springdoc on, unless the application declares one |
 | `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
 | `api/spring-webflux-openapi-kotlin-dsl.api` | The public API as the JVM sees it, which `./gradlew check` compares with the code |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/webflux/DocumentedRoutesTest.kt` | Which routes are read from a router, under which method and path, and how a misplaced `documents { }` fails; no Spring context needed |
 | `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
 | `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere, path variables without a path parameter, and comparing JSON whatever the order of its fields |
-| `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves |
+| `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves; starts others without a bridge of their own for the auto-configuration |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
 | `src/test/kotlin/KotlinCompatibilityTest.kt` | That applications on Kotlin 2.2 can compile against the library: the metadata version of its classes, and the standard library the tests run on |
 
@@ -64,7 +65,9 @@ as the Kotlin coding conventions recommend.
    `OperationSpec`, and stores it on that route with Spring's `withAttributes`, which applies to the last
    route declared. Bodies built with `body<T> { }` and `json<T> { }` carry their Kotlin type and
    their examples.
-2. Once the application's singletons are created, `OpenApiBridge`, a `SmartInitializingSingleton`, reads
+2. Spring Boot's auto-configuration registers `OpenApiBridge`, with the application's `JsonMapper`, unless
+   the application declares its own. Once the application's singletons are created, the bridge, a
+   `SmartInitializingSingleton`, reads
    the routes, so that a `documents { }` that follows something other than a route, or declares a path
    parameter its route's path doesn't have, fails the startup, as do two different security schemes with
    the same name.
@@ -103,12 +106,12 @@ as the Kotlin coding conventions recommend.
 
 ## Rules the code relies on
 
-- **Spring, springdoc and Jackson 3 are provided by the application.** `spring-webflux`,
-  `springdoc-openapi-starter-common` and `jackson-databind` (Jackson 3) are `compileOnly`, at the versions
-  Spring Boot 4.0.1 uses. Don't make them `implementation` or `api`, and don't depend on a springdoc UI
-  starter outside the tests. The library doesn't bring Jackson's Kotlin modules either: Spring Boot adds
-  the modules on the classpath to the application's mapper, so a dependency of the library would change how
-  the application reads and writes its own JSON.
+- **Spring, Spring Boot, springdoc and Jackson 3 are provided by the application.** `spring-webflux`,
+  `spring-boot-autoconfigure`, `springdoc-openapi-starter-common` and `jackson-databind` (Jackson 3) are
+  `compileOnly`, at the versions Spring Boot 4.0.1 uses. Don't make them `implementation` or `api`, and
+  don't depend on a springdoc UI starter outside the tests. The library doesn't bring Jackson's Kotlin
+  modules either: Spring Boot adds the modules on the classpath to the application's mapper, so a
+  dependency of the library would change how the application reads and writes its own JSON.
 - **Routes reach the document through `OpenApiCustomizer`s.** springdoc lists a functional route only
   when its router bean carries springdoc's `@RouterOperation` annotations or the route has springdoc's
   operation attribute, and calls a `RouterOperationCustomizer` only for routes with a handler bean and
@@ -158,11 +161,12 @@ as the Kotlin coding conventions recommend.
   `UInt`, `ULong` and `Byte` as the JVM types they compile to: a class's `UInt` property as an `int32`,
   since its getter returns `int`, and a `UByte` or `Byte` as a base64 string. springdoc's
   `KotlinInlineClassUnwrappingConverter` documents a `UInt` itself as the `Int` it wraps. So `OpenApiBridge`
-  is a `ModelConverter`, which springdoc adds to swagger-core's converters in bean order, the application's
-  before its own auto-configured ones, and swagger-core runs the converter added last first: the bridge
-  runs behind springdoc's Kotlin converter. It corrects a Kotlin class's properties once swagger-core has
-  built its schema, as springdoc's `KotlinDeprecatedPropertyCustomizer` does, matching them by the names
-  Jackson's introspection gives, and resolving the class's type parameters through Jackson's bindings.
+  is a `ModelConverter`, which springdoc adds to swagger-core's converters in bean order, and swagger-core
+  runs the converter added last first. Whether the bridge runs before or after springdoc's Kotlin converter
+  depends on where its bean is declared, so it handles both. It corrects a Kotlin class's properties once
+  swagger-core has built its schema, as springdoc's `KotlinDeprecatedPropertyCustomizer` does, matching
+  them by the names Jackson's introspection gives, and resolving the class's type parameters through
+  Jackson's bindings.
   `RouterOperationBridge` corrects the types the DSL declares from their `KType`. Both correct a schema only
   while it's the one swagger-core gives the JVM type, so annotations win. Don't add converters to
   swagger-core's `ModelConverters` from the library: springdoc registers `ModelConverter` beans, and
@@ -183,7 +187,8 @@ as the Kotlin coding conventions recommend.
 - **Mark every DSL builder with `@ApiDsl`.**
 - **Public API is explicit.** The build uses Kotlin's explicit API mode, so every public declaration says
   `public`. Public is what users write or read: the DSL functions, the builders their blocks run on,
-  `documents`, `OpenApiFactory`, `OpenApiBridge` as a type, and the specs' properties. The rest is
+  `documents`, `OpenApiFactory`, `OpenApiBridge` as a type, `OpenApiDslAutoConfiguration`, which
+  applications may exclude, and the specs' properties. The rest is
   `internal`: builders' constructors and `build()`, `OpenApiBridge`'s constructors, the classes behind it,
   and the specs' constructors and `copy()` (`@ConsistentCopyVisibility`). So the DSL is the only way to make
   a spec, its checks always apply, and a spec can gain a property without breaking compiled code. What a
@@ -212,9 +217,11 @@ as the Kotlin coding conventions recommend.
   after each document, so tests that resolve schemas outside springdoc call
   `SpringDocAnnotationsUtils.clearCache(null)` first.
 - When the behavior depends on springdoc itself (which hooks it calls, in what order, what it does with
-  the result), add a case to `OpenApiIntegrationTest`, which reads the document a running application
-  serves. It starts one application for the whole class, so add routes to its `DocumentedApp`. A case
-  that needs another application, such as one that must fail to start, starts its own and closes it.
+  the result) or on Spring Boot (the auto-configuration's conditions), add a case to
+  `OpenApiIntegrationTest`, which reads the document a running application serves. It starts one
+  application for the whole class, so add routes to its `DocumentedApp`. A case that needs another
+  application, such as one that must fail to start or one without a bridge of its own, starts its own and
+  closes it.
 - A bug fix comes with a test that fails without the fix.
 
 ## Making changes

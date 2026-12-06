@@ -136,22 +136,32 @@ dependencies {
 
 ## Usage
 
-### Register the springdoc bean
+### The bridge bean
+
+There's no bean to register. With the library on the classpath, Spring Boot's auto-configuration adds
+`OpenApiBridge`, which puts your documented routes, with the schemas and examples of their bodies, in the
+document springdoc serves. It does so in a reactive web application in which springdoc is on, so not when
+`springdoc.api-docs.enabled` is `false`. It writes example values with your application's Jackson 3
+`JsonMapper`, the one Spring Boot creates, so that examples are written as your responses are: same
+property names, date format and Kotlin types.
+
+To set what applies to the whole document, such as the [security](#security) every operation needs,
+declare the bean yourself, and the auto-configuration backs off:
 
 ```kotlin
 @Configuration
 class OpenApiConfig {
     @Bean
-    fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+    fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) {
+        security(bearer)
+    }
 }
 ```
 
-This one bean adds your documented routes, with the schemas and examples of their bodies, to the
-document springdoc serves.
-
-The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, the one Spring
-Boot creates, so that examples are written as your responses are: same property names, date format and
-Kotlin types. An optional block sets what applies to the whole document: see [Security](#security).
+Pass it your application's `JsonMapper`, and declare its type as `OpenApiBridge`, as above, rather than
+`OpenApiCustomizer`: springdoc registers it as the model converter described below only if its declared
+type says it is one. To turn the auto-configuration off, exclude
+`io.github.andyrub18.openapi.autoconfigure.OpenApiDslAutoConfiguration`.
 
 Kotlin's unsigned integers and `Byte` are documented as the numbers Jackson writes. swagger-core would
 document them as the JVM types they compile to: a `UInt` as an `int32`, which `4000000000` doesn't fit, and
@@ -170,8 +180,7 @@ maps of them, and to the properties of every class springdoc documents, your con
 are those of the [OpenAPI format registry](https://spec.openapis.org/registry/format/), and `minimum` and
 `maximum` give the range to tools that don't know them. A property whose schema an annotation sets, such
 as `@Schema(type = "string")`, keeps it. The bridge does this as a swagger-core model converter, which
-springdoc registers with its own: declare the bean's type as `OpenApiBridge`, as above, so that springdoc
-finds it among the model converters.
+springdoc registers with its own.
 
 ### Document routes
 
@@ -352,12 +361,12 @@ documents { noSecurity() }
   document's default applies to it.
 - A route that calls both, or declares the same requirement twice, fails when the router is built.
 
-To require a scheme on every operation that doesn't declare its own, your controllers' included, give the
-bean a default:
+To require a scheme on every operation that doesn't declare its own, your controllers' included, declare
+the [bridge bean](#the-bridge-bean) yourself, with a default:
 
 ```kotlin
 @Bean
-fun openApiBridge(mapper: JsonMapper) = OpenApiFactory.bridge(mapper) {
+fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) {
     security(bearer)
 }
 ```

@@ -24,7 +24,8 @@ import tools.jackson.databind.ObjectMapper
 
 /**
  * Adds every route documented with `documents { }` to the OpenAPI document, with the schemas and examples
- * of its bodies. It's the only bean an application registers, created with [OpenApiFactory.bridge].
+ * of its bodies. Spring Boot's auto-configuration registers it, unless the application declares its own,
+ * created with [OpenApiFactory.bridge], to set what applies to the whole document.
  *
  * It reads the documented routes from the application's `RouterFunction` beans, as springdoc reads the
  * functional routes it lists itself, so the document holds the routes this application serves. springdoc
