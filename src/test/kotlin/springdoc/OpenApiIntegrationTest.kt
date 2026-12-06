@@ -6,11 +6,13 @@ import io.github.andyrub18.openapi.dsl.basicScheme
 import io.github.andyrub18.openapi.dsl.bearerScheme
 import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.dsl.oauth2Scheme
+import io.github.andyrub18.openapi.fixtures.TestCountersDto
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestNoteDto
 import io.github.andyrub18.openapi.fixtures.TestOrderId
 import io.github.andyrub18.openapi.fixtures.TestOrderDto
+import io.github.andyrub18.openapi.fixtures.TestQuotaDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
@@ -27,6 +29,8 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.buildAndAwait
 import org.springframework.web.reactive.function.server.coRouter
@@ -121,6 +125,12 @@ class OpenApiIntegrationTest {
                     example("total") { value = TestTotalDto(TestOrderId(42), cents = 4_000_000_000u) }
                 })
             }
+            GET("/counters") { ServerResponse.ok().build() }
+            documents {
+                operationId = "getCounters"
+                queryParameter<UInt?>("limit")
+                response(HttpStatus.OK, body<TestCountersDto>())
+            }
             GET("/health") { ServerResponse.ok().build() }
         }
 
@@ -144,9 +154,19 @@ class OpenApiIntegrationTest {
         }
 
         @Bean
+        fun quotaController() = QuotaController()
+
+        @Bean
         fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) {
             security(bearer)
         }
+    }
+
+    /** A controller, which springdoc documents itself. */
+    @RestController
+    class QuotaController {
+        @GetMapping("/quota")
+        fun quota() = TestQuotaDto(remaining = 4_000_000_000u, burst = 200u)
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -402,5 +422,32 @@ class OpenApiIntegrationTest {
         val since = paths.path("/orders/{id}/total").path("get").path("parameters").path(1)
         assertEquals("since", since.path("name").asText())
         assertEquals("18446744073709551615", since.path("example").toString())
+    }
+
+    @Test
+    fun `unsigned integers and Byte are served as integers in their own range, in routes and controllers alike`() {
+        val uint8 = """{"type":"integer","format":"uint8","minimum":0,"maximum":255}"""
+        val uint32 = """{"type":"integer","format":"uint32","minimum":0,"maximum":4294967295}"""
+        val uint64 = """{"type":"integer","format":"uint64","minimum":0,"maximum":18446744073709551615}"""
+        val schemas = document.path("components").path("schemas")
+
+        val limit = paths.path("/counters").path("get").path("parameters").path(0)
+        assertJsonEquals("""{"name":"limit","in":"query","schema":$uint32}""", limit.toString())
+        val since = paths.path("/orders/{id}/total").path("get").path("parameters").path(1)
+        assertJsonEquals(uint64, since.path("schema").toString())
+        assertJsonEquals(
+            """{"small":$uint8,"medium":{"type":"integer","format":"uint16","minimum":0,"maximum":65535},""" +
+                """"large":$uint32,"huge":$uint64,"optional":$uint32,""" +
+                """"signed":{"type":"integer","format":"int8","minimum":-128,"maximum":127},""" +
+                """"history":{"type":"array","items":$uint32},""" +
+                """"totals":{"type":"object","additionalProperties":$uint64},""" +
+                """"renamed":$uint32,"plain":{"type":"integer","format":"int32"}}""",
+            schemas.path("TestCountersDto").path("properties").toString(),
+        )
+        assertJsonEquals(uint32, schemas.path("TestTotalDto").path("properties").path("cents").toString())
+        assertJsonEquals(
+            """{"remaining":$uint32,"burst":$uint8}""",
+            schemas.path("TestQuotaDto").path("properties").toString(),
+        )
     }
 }

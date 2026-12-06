@@ -103,8 +103,9 @@ come out wrong, as your responses would: `5u` as `{}`, and a `UInt` property und
 Jackson 2's, `com.fasterxml.jackson.module:jackson-module-kotlin`, is for springdoc to mark non-null
 properties as required. springdoc builds schemas with swagger-core, which runs on Jackson 2, and registers
 that module only when it's on the classpath. With it, non-null properties are required, including those
-with a default value, and nullable ones aren't. Without it, no property is required, in your controllers'
-schemas as in the bodies you document with this library.
+with a default value, and nullable ones aren't. Without it, no property is required, and a `UInt` property
+is listed under a mangled name such as `count-pVg5ArA`, in your controllers' schemas as in the bodies you
+document with this library.
 
 ## Installation
 
@@ -151,6 +152,26 @@ document springdoc serves.
 The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, the one Spring
 Boot creates, so that examples are written as your responses are: same property names, date format and
 Kotlin types. An optional block sets what applies to the whole document: see [Security](#security).
+
+Kotlin's unsigned integers and `Byte` are documented as the numbers Jackson writes. swagger-core would
+document them as the JVM types they compile to: a `UInt` as an `int32`, which `4000000000` doesn't fit, and
+a `UByte` or `Byte` as a base64 string. Instead:
+
+| Kotlin type | Schema |
+| --- | --- |
+| `UByte` | `integer` in the `uint8` format, `minimum` 0, `maximum` 255 |
+| `UShort` | `integer` in the `uint16` format, `minimum` 0, `maximum` 65535 |
+| `UInt` | `integer` in the `uint32` format, `minimum` 0, `maximum` 4294967295 |
+| `ULong` | `integer` in the `uint64` format, `minimum` 0, `maximum` 18446744073709551615 |
+| `Byte` | `integer` in the `int8` format, `minimum` -128, `maximum` 127 |
+
+This applies to the bodies, parameters and headers you document, including nullable types and lists and
+maps of them, and to the properties of every class springdoc documents, your controllers' too. The formats
+are those of the [OpenAPI format registry](https://spec.openapis.org/registry/format/), and `minimum` and
+`maximum` give the range to tools that don't know them. A property whose schema an annotation sets, such
+as `@Schema(type = "string")`, keeps it. The bridge does this as a swagger-core model converter, which
+springdoc registers with its own: declare the bean's type as `OpenApiBridge`, as above, so that springdoc
+finds it among the model converters.
 
 ### Document routes
 

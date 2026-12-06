@@ -44,8 +44,9 @@ dependencies {
     // applications to add, so that examples of Kotlin types such as UInt are written right
     testImplementation("tools.jackson.module:jackson-module-kotlin:3.0.3")
     // Jackson 2's Kotlin module, which springdoc registers in swagger-core's mapper so that non-null properties
-    // are required; the version matches the jackson-databind swagger-core brings
-    testRuntimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.2")
+    // are required and value class properties keep their names, as the tests that run without springdoc do too;
+    // the version matches the jackson-databind swagger-core brings
+    testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.2")
     // Versioned by the JUnit BOM that kotlin("test") brings in, so it matches the JUnit it runs on
     testImplementation("org.junit.jupiter:junit-jupiter-params")
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
