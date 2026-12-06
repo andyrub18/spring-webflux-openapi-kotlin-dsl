@@ -14,7 +14,6 @@ version = "0.1.0"
 // ──────────────────────────────────────────────────────────
 val springFrameworkVersion   = "7.0.5"
 val springdocVersion         = "3.0.1"
-val jacksonVersion           = "3.0.2"
 
 
 repositories {
@@ -36,10 +35,14 @@ dependencies {
     // Needed for Kotlin generic/type introspection in DSL internals
     implementation(kotlin("reflect"))
 
-    // Useful if your DSL serializes Kotlin example objects to OpenAPI example payloads
-    implementation("tools.jackson.module:jackson-module-kotlin:$jacksonVersion")
+    // Jackson 3, which writes example values with the application's mapper: Spring Boot 4's WebFlux starter brings
+    // jackson-databind. Compiled against Spring Boot 4.0.1's
+    compileOnly("tools.jackson.core:jackson-databind:3.0.3")
 
     testImplementation(kotlin("test"))
+    // Jackson 3's Kotlin module, which Spring Boot registers in the application's mapper, as the README asks
+    // applications to add, so that examples of Kotlin types such as UInt are written right
+    testImplementation("tools.jackson.module:jackson-module-kotlin:3.0.3")
     // Jackson 2's Kotlin module, which springdoc registers in swagger-core's mapper so that non-null properties
     // are required; the version matches the jackson-databind swagger-core brings
     testRuntimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.2")

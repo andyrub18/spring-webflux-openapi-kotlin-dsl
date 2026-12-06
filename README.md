@@ -87,15 +87,24 @@ Not supported yet:
 - Kotlin 2.2 or later, as Spring Boot 4.0 manages
 - Spring WebFlux 7 (provided by your application; built against Spring Framework 7.0.5)
 - springdoc-openapi 3, which means Spring Boot 4 (provided by your application; built against 3.0.1)
+- Jackson 3 (provided by your application: Spring Boot 4's WebFlux starter brings it; built against 3.0.3)
 
-`kotlin-reflect` and `jackson-module-kotlin` (Jackson 3) come in as dependencies.
+`kotlin-reflect` comes in as a dependency.
 
-For springdoc to mark non-null properties as required, add Jackson 2's Kotlin module,
-`com.fasterxml.jackson.module:jackson-module-kotlin`, as shown below; Spring Boot 4 manages its version.
-springdoc builds schemas with swagger-core, which runs on Jackson 2, and registers that module only when
-it's on the classpath. With it, non-null properties are required, including those with a default value,
-and nullable ones aren't. Without it, no property is required, in your controllers' schemas as in the
-bodies you document with this library.
+Add Jackson's two Kotlin modules, as shown below; Spring Boot 4 manages their versions.
+
+Jackson 3's, `tools.jackson.module:jackson-module-kotlin`, is for examples of Kotlin types. The library
+writes examples with your application's `JsonMapper`, to which Spring Boot adds the Jackson modules on the
+classpath, unless you set `spring.jackson.find-and-add-modules=false`. With the Kotlin module, an unsigned
+integer such as `5u` is written as `5`, and a value class as the value it wraps. Without it, your examples
+come out wrong, as your responses would: `5u` as `{}`, and a `UInt` property under a mangled name such as
+`count-pVg5ArA`.
+
+Jackson 2's, `com.fasterxml.jackson.module:jackson-module-kotlin`, is for springdoc to mark non-null
+properties as required. springdoc builds schemas with swagger-core, which runs on Jackson 2, and registers
+that module only when it's on the classpath. With it, non-null properties are required, including those
+with a default value, and nullable ones aren't. Without it, no property is required, in your controllers'
+schemas as in the bodies you document with this library.
 
 ## Installation
 
@@ -117,7 +126,9 @@ repositories {
 dependencies {
     implementation("io.github.andyrub18:spring-webflux-openapi-kotlin-dsl:0.1.0")
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:3.0.1")
-    // So that springdoc marks non-null properties as required: see Requirements
+    // Jackson 3's Kotlin module, for Kotlin types in your JSON and in examples: see Requirements
+    implementation("tools.jackson.module:jackson-module-kotlin")
+    // Jackson 2's, so that springdoc marks non-null properties as required: see Requirements
     runtimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin")
 }
 ```
@@ -137,10 +148,9 @@ class OpenApiConfig {
 This one bean adds your documented routes, with the schemas and examples of their bodies, to the
 document springdoc serves.
 
-The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, so that
-examples have the same property names and date format as your responses; without an argument, the bean
-creates a mapper with Jackson's defaults. An optional block sets what applies to the whole document: see
-[Security](#security).
+The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, the one Spring
+Boot creates, so that examples are written as your responses are: same property names, date format and
+Kotlin types. An optional block sets what applies to the whole document: see [Security](#security).
 
 ### Document routes
 

@@ -99,9 +99,12 @@ as the Kotlin coding conventions recommend.
 
 ## Rules the code relies on
 
-- **Spring and springdoc are provided by the application.** `spring-webflux` and
-  `springdoc-openapi-starter-common` are `compileOnly`. Don't make them `implementation` or `api`, and
-  don't depend on a springdoc UI starter outside the tests.
+- **Spring, springdoc and Jackson 3 are provided by the application.** `spring-webflux`,
+  `springdoc-openapi-starter-common` and `jackson-databind` (Jackson 3) are `compileOnly`, at the versions
+  Spring Boot 4.0.1 uses. Don't make them `implementation` or `api`, and don't depend on a springdoc UI
+  starter outside the tests. The library doesn't bring Jackson's Kotlin modules either: Spring Boot adds
+  the modules on the classpath to the application's mapper, so a dependency of the library would change how
+  the application reads and writes its own JSON.
 - **Routes reach the document through `OpenApiCustomizer`s.** springdoc lists a functional route only
   when its router bean carries springdoc's `@RouterOperation` annotations or the route has springdoc's
   operation attribute, and calls a `RouterOperationCustomizer` only for routes with a handler bean and
@@ -127,7 +130,9 @@ as the Kotlin coding conventions recommend.
   `java.lang.reflect.Type` (`KType.javaType`) and plain values (maps, lists, strings, numbers). springdoc
   registers Jackson 2's `jackson-module-kotlin` in that mapper only when it's on the classpath
   (`SpringDocJacksonKotlinModuleConfiguration`); without it, swagger-core marks no Kotlin property as
-  `required`. The tests have it as `testRuntimeOnly`, and the README asks applications to add it.
+  `required`. The tests have it as `testRuntimeOnly`, and the README asks applications to add it. Likewise
+  for Jackson 3's Kotlin module, which the application's mapper needs to write Kotlin types such as `UInt`
+  and value classes in examples: the tests have it as `testImplementation`.
 - **Applications may be on Kotlin 2.2.** The library compiles with the latest Kotlin, but with
   `languageVersion` and `apiVersion` 2.2 and `coreLibrariesVersion` 2.2.21, the version Spring Boot 4.0
   manages. A Kotlin compiler reads the metadata of its own version or the next one only, and the library
