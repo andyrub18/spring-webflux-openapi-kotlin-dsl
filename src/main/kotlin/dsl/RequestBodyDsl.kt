@@ -11,14 +11,15 @@ public class RequestBodyDsl internal constructor() {
 
     private val content = mutableListOf<MediaTypeSpec>()
 
-    public fun addContent(mediaTypeSpec: MediaTypeSpec) {
+    /** Adds a body, such as one defined with `body<T> { }`, of any media type. */
+    public fun content(mediaTypeSpec: MediaTypeSpec) {
         content += mediaTypeSpec
     }
 
     public inline fun <reified T : Any> json(
         block: MediaTypeBuilder<T>.() -> Unit = {}
     ) {
-        addContent(MediaTypeBuilder<T>(typeOf<T>())
+        content(MediaTypeBuilder<T>(typeOf<T>())
             .apply {
                 mediaType = "application/json"
                 block()

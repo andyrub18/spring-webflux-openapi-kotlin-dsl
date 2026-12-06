@@ -29,6 +29,7 @@ installed a build from this repository.
 
 ### Changed
 
+- In `requestBody { }`, `addContent(body)` is renamed `content(body)`, as in a response's block.
 - Only the DSL creates specs: the constructors and `copy()` of `OperationSpec`, `ParameterSpec`,
   `HeaderSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec`, and the security
   scheme and requirement classes are internal, so the DSL's checks always apply. Build specs with

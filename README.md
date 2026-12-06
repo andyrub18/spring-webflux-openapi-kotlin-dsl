@@ -239,6 +239,9 @@ requestBody {
 }
 ```
 
+In the block, `content(body)` adds a body defined with `body<T> { }`, of any media type, as in a response's
+block.
+
 ### Responses
 
 The status is an `HttpStatus` or an `Int`. Give a body and a description directly, or use a block:
