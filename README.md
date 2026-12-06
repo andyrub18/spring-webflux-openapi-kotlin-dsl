@@ -84,6 +84,7 @@ Not supported yet:
 ## Requirements
 
 - Java 21 or later
+- Kotlin 2.2 or later, as Spring Boot 4.0 manages
 - Spring WebFlux 7 (provided by your application; built against Spring Framework 7.0.5)
 - springdoc-openapi 3, which means Spring Boot 4 (provided by your application; built against 3.0.1)
 

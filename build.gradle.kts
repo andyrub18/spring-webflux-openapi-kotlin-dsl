@@ -1,5 +1,7 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+
 plugins {
-    kotlin("jvm") version "2.3.21"
+    kotlin("jvm") version "2.5.0"
     `maven-publish`
     id("org.jetbrains.dokka") version "2.0.0"
 }
@@ -69,8 +71,14 @@ publishing {
 
 kotlin {
     jvmToolchain(21)
+    // Compiled by the latest Kotlin for applications on Kotlin 2.2, the version Spring Boot 4.0 manages: a Kotlin
+    // compiler reads the metadata of one version ahead at most, and the library must run on the application's
+    // standard library. Kotlin 2.5 deprecates 2.2, hence -Xsuppress-version-warnings.
+    coreLibrariesVersion = "2.2.21"
     compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict")
+        languageVersion = KotlinVersion.KOTLIN_2_2
+        apiVersion = KotlinVersion.KOTLIN_2_2
+        freeCompilerArgs.addAll("-Xjsr305=strict", "-Xsuppress-version-warnings")
     }
 }
 

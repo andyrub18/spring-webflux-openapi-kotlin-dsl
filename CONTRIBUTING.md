@@ -47,6 +47,7 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere, path variables without a path parameter |
 | `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
+| `src/test/kotlin/KotlinCompatibilityTest.kt` | That applications on Kotlin 2.2 can compile against the library: the metadata version of its classes, and the standard library the tests run on |
 
 `RouterOperationBidgeTest` and `scalarIntegrationTest` are empty placeholders.
 
@@ -125,6 +126,12 @@ as the Kotlin coding conventions recommend.
   registers Jackson 2's `jackson-module-kotlin` in that mapper only when it's on the classpath
   (`SpringDocJacksonKotlinModuleConfiguration`); without it, swagger-core marks no Kotlin property as
   `required`. The tests have it as `testRuntimeOnly`, and the README asks applications to add it.
+- **Applications may be on Kotlin 2.2.** The library compiles with the latest Kotlin, but with
+  `languageVersion` and `apiVersion` 2.2 and `coreLibrariesVersion` 2.2.21, the version Spring Boot 4.0
+  manages. A Kotlin compiler reads the metadata of its own version or the next one only, and the library
+  must run on the application's standard library, which the tests run on too. Kotlin 2.5 deprecates 2.2, so
+  `-Xsuppress-version-warnings` silences that warning. Raise all three together, and only when the library
+  drops the Spring Boot versions that manage the older Kotlin. `KotlinCompatibilityTest` checks this.
 - **Every path variable has a path parameter.** OpenAPI requires one for each `{…}` in a path, and
   springdoc adds none for functional routes, so `RouterOperationBridge` adds those the route doesn't
   declare. `OpenApiIntegrationTest` checks the served document for missing ones.
