@@ -37,7 +37,7 @@ import kotlin.reflect.typeOf
  * their values written as JSON by the application's [objectMapper], as are the examples of parameters and
  * headers. The security schemes an operation requires are added to `components/securitySchemes`.
  */
-class RouterOperationBridge(
+internal class RouterOperationBridge(
     private val objectMapper: ObjectMapper
 ) {
 

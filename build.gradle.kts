@@ -71,6 +71,8 @@ publishing {
 
 kotlin {
     jvmToolchain(21)
+    // Every public declaration says so, so that nothing becomes public API by accident
+    explicitApi()
     // Compiled by the latest Kotlin for applications on Kotlin 2.2, the version Spring Boot 4.0 manages: a Kotlin
     // compiler reads the metadata of one version ahead at most, and the library must run on the application's
     // standard library. Kotlin 2.5 deprecates 2.2, hence -Xsuppress-version-warnings.

@@ -1,6 +1,6 @@
 package io.github.andyrub18.openapi.internal
 
-object MappingUtils {
+internal object MappingUtils {
 
     private const val EXAMPLE_REF_PREFIX = "#/components/examples/"
 

@@ -10,17 +10,17 @@ private val IGNORED_HEADERS = listOf("Accept", "Content-Type", "Authorization")
 
 /** Describes a parameter whose value has type [T]. */
 @ApiDsl
-class ParameterDsl<T> @PublishedApi internal constructor(
+public class ParameterDsl<T> @PublishedApi internal constructor(
     private val name: String,
     private val location: ParameterLocation,
     private val kotlinType: KType,
 ) {
-    var description: String? = null
+    public var description: String? = null
 
     /** An example value, written as JSON by the application's mapper, as body examples are. */
-    var example: T? = null
+    public var example: T? = null
 
-    var deprecated: Boolean = false
+    public var deprecated: Boolean = false
 
     init {
         require(name.isNotBlank()) { "A parameter's name must not be blank" }
@@ -48,20 +48,20 @@ class ParameterDsl<T> @PublishedApi internal constructor(
  * required, so [T] can't be nullable. Every variable in a documented route's path is listed even when not
  * declared, as a string; declare one to give it a type, a description or an example.
  */
-inline fun <reified T : Any> pathParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
+public inline fun <reified T : Any> pathParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
     ParameterDsl<T>(name, ParameterLocation.PATH, typeOf<T>()).apply(block).build()
 
 /** A query parameter whose value has type [T]: required unless [T] is nullable, such as `Int?`. */
-inline fun <reified T> queryParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
+public inline fun <reified T> queryParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
     ParameterDsl<T>(name, ParameterLocation.QUERY, typeOf<T>()).apply(block).build()
 
 /**
  * A header parameter whose value has type [T]: required unless [T] is nullable. OpenAPI ignores headers
  * named `Accept`, `Content-Type` and `Authorization`, so those are rejected.
  */
-inline fun <reified T> headerParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
+public inline fun <reified T> headerParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
     ParameterDsl<T>(name, ParameterLocation.HEADER, typeOf<T>()).apply(block).build()
 
 /** A cookie parameter whose value has type [T]: required unless [T] is nullable. */
-inline fun <reified T> cookieParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
+public inline fun <reified T> cookieParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}): ParameterSpec =
     ParameterDsl<T>(name, ParameterLocation.COOKIE, typeOf<T>()).apply(block).build()

@@ -29,6 +29,13 @@ installed a build from this repository.
 
 ### Changed
 
+- Only the DSL creates specs: the constructors and `copy()` of `OperationSpec`, `ParameterSpec`,
+  `HeaderSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec`, and the security
+  scheme and requirement classes are internal, so the DSL's checks always apply. Build specs with
+  `operation { }`, `body<T> { }` and the other DSL functions.
+- `OpenApiBridge` is created with `OpenApiFactory.bridge(mapper)` only; its constructor is internal.
+  `RouterOperationBridge`, `MappingUtils`, the builders' `build()` functions and the constructors of
+  `OperationDsl` and `RequestBodyDsl` are internal too: they were public by accident.
 - `requestExample<T> { }` and `responseExample<T> { }` are replaced by `body<T> { }`, since both built the
   same thing, a body with its examples, for a request or a response alike. Its block is optional:
   `body<Order>()`.

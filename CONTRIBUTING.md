@@ -154,6 +154,13 @@ as the Kotlin coding conventions recommend.
 - **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
   class holding copies of its lists, so one spec can be shared by many routes.
 - **Mark every DSL builder with `@ApiDsl`.**
+- **Public API is explicit.** The build uses Kotlin's explicit API mode, so every public declaration says
+  `public`. Public is what users write or read: the DSL functions, the builders their blocks run on,
+  `documents`, `OpenApiFactory`, `OpenApiBridge` as a type, and the specs' properties. The rest is
+  `internal`: builders' constructors and `build()`, `OpenApiBridge`'s constructors, the classes behind it,
+  and the specs' constructors and `copy()` (`@ConsistentCopyVisibility`). So the DSL is the only way to make
+  a spec, its checks always apply, and a spec can gain a property without breaking compiled code. What a
+  public `inline` function calls is `@PublishedApi internal`.
 - **Functions that capture a body's, parameter's or header's type stay `inline` with a `reified` type
   parameter**, so that `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
 

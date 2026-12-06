@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper
 
 /**
  * Adds every route documented with `documents { }` to the OpenAPI document, with the schemas and examples
- * of its bodies. It's the only bean an application registers.
+ * of its bodies. It's the only bean an application registers, created with [OpenApiFactory.bridge].
  *
  * It reads the documented routes from the application's `RouterFunction` beans, as springdoc reads the
  * functional routes it lists itself, so the document holds the routes this application serves. springdoc
@@ -34,16 +34,13 @@ import tools.jackson.databind.ObjectMapper
  * documented, so that a misplaced one fails the application's startup, and that no two different security
  * schemes have the same name.
  */
-class OpenApiBridge internal constructor(
+public class OpenApiBridge internal constructor(
     objectMapper: ObjectMapper,
     private val document: DocumentSpec,
 ) : OpenApiCustomizer, ApplicationContextAware, SmartInitializingSingleton {
 
     private val bridge = RouterOperationBridge(objectMapper)
     private var routerFunctions: () -> List<RouterFunction<*>> = { emptyList() }
-
-    /** A bridge without document-wide settings. */
-    constructor(objectMapper: ObjectMapper) : this(objectMapper, DocumentSpec())
 
     /** A bridge that documents [routerFunctions] instead of the application's router beans. */
     internal constructor(
