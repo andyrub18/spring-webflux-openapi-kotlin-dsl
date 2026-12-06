@@ -6,16 +6,16 @@ import kotlin.reflect.typeOf
 
 /** Describes a response header whose value has type [T]. */
 @ApiDsl
-class HeaderDsl<T> @PublishedApi internal constructor(
+public class HeaderDsl<T> @PublishedApi internal constructor(
     private val name: String,
     private val kotlinType: KType,
 ) {
-    var description: String? = null
+    public var description: String? = null
 
     /** An example value, written as JSON by the application's mapper, as body examples are. */
-    var example: T? = null
+    public var example: T? = null
 
-    var deprecated: Boolean = false
+    public var deprecated: Boolean = false
 
     init {
         require(name.isNotBlank()) { "A header's name must not be blank" }
@@ -41,5 +41,5 @@ class HeaderDsl<T> @PublishedApi internal constructor(
  * meaning the response always sends it, unless [T] is nullable. OpenAPI ignores a response header named
  * `Content-Type`, so it's rejected.
  */
-inline fun <reified T> responseHeader(name: String, block: HeaderDsl<T>.() -> Unit = {}): HeaderSpec =
+public inline fun <reified T> responseHeader(name: String, block: HeaderDsl<T>.() -> Unit = {}): HeaderSpec =
     HeaderDsl<T>(name, typeOf<T>()).apply(block).build()

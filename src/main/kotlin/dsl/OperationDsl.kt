@@ -12,11 +12,11 @@ import org.springframework.http.HttpStatus
 import kotlin.reflect.typeOf
 
 @ApiDsl
-class OperationDsl {
-    var operationId: String? = null
-    var summary: String? = null
-    var description: String? = null
-    var tags: List<String> = emptyList()
+public class OperationDsl internal constructor() {
+    public var operationId: String? = null
+    public var summary: String? = null
+    public var description: String? = null
+    public var tags: List<String> = emptyList()
 
     private val parameterSpecs = mutableListOf<ParameterSpec>()
     private var requestBodySpec: RequestBodySpec? = null
@@ -27,7 +27,7 @@ class OperationDsl {
      * Adds parameters, such as ones defined with the top-level [pathParameter] or [queryParameter] to be
      * shared by several operations. A parameter is unique by name and location; header names ignore case.
      */
-    fun parameters(vararg specs: ParameterSpec) {
+    public fun parameters(vararg specs: ParameterSpec) {
         specs.forEach { spec ->
             require(parameterSpecs.none { it.isSameAs(spec) }) {
                 "Parameter \"${spec.name}\" in ${spec.location.name.lowercase()} is declared twice in this operation"
@@ -37,30 +37,30 @@ class OperationDsl {
     }
 
     /** A path parameter, `{name}` in the route's path, whose value has type [T]; see the top-level [pathParameter]. */
-    inline fun <reified T : Any> pathParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
+    public inline fun <reified T : Any> pathParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
         parameters(ParameterDsl<T>(name, ParameterLocation.PATH, typeOf<T>()).apply(block).build())
     }
 
     /** A query parameter whose value has type [T]: required unless [T] is nullable, such as `Int?`. */
-    inline fun <reified T> queryParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
+    public inline fun <reified T> queryParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
         parameters(ParameterDsl<T>(name, ParameterLocation.QUERY, typeOf<T>()).apply(block).build())
     }
 
     /** A header parameter whose value has type [T]: required unless [T] is nullable. */
-    inline fun <reified T> headerParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
+    public inline fun <reified T> headerParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
         parameters(ParameterDsl<T>(name, ParameterLocation.HEADER, typeOf<T>()).apply(block).build())
     }
 
     /** A cookie parameter whose value has type [T]: required unless [T] is nullable. */
-    inline fun <reified T> cookieParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
+    public inline fun <reified T> cookieParameter(name: String, block: ParameterDsl<T>.() -> Unit = {}) {
         parameters(ParameterDsl<T>(name, ParameterLocation.COOKIE, typeOf<T>()).apply(block).build())
     }
 
-    fun requestBody(spec: RequestBodySpec) {
+    public fun requestBody(spec: RequestBodySpec) {
         requestBodySpec = spec
     }
 
-    fun requestBody(mediaTypeSpec: MediaTypeSpec, description: String? = null, required: Boolean = true) {
+    public fun requestBody(mediaTypeSpec: MediaTypeSpec, description: String? = null, required: Boolean = true) {
         requestBodySpec = RequestBodySpec(
             description = description,
             required = required,
@@ -68,29 +68,29 @@ class OperationDsl {
         )
     }
 
-    fun requestBody(block: RequestBodyDsl.() -> Unit) {
+    public fun requestBody(block: RequestBodyDsl.() -> Unit) {
         requestBodySpec = RequestBodyDsl()
             .apply(block)
             .build()
     }
 
-    fun response(spec: ResponseSpec) {
+    public fun response(spec: ResponseSpec) {
         responseSpecs += spec
     }
 
-    fun response(status: HttpStatus, block: ResponseDsl.() -> Unit) {
+    public fun response(status: HttpStatus, block: ResponseDsl.() -> Unit) {
         responseSpecs += ResponseDsl(status.value().toString())
             .apply(block)
             .build()
     }
 
-    fun response(status: Int, block: ResponseDsl.() -> Unit) {
+    public fun response(status: Int, block: ResponseDsl.() -> Unit) {
         responseSpecs += ResponseDsl(status.toString())
             .apply(block)
             .build()
     }
 
-    fun response(status: HttpStatus, mediaTypeSpec: MediaTypeSpec, description: String? = null) {
+    public fun response(status: HttpStatus, mediaTypeSpec: MediaTypeSpec, description: String? = null) {
         responseSpecs += ResponseSpec(
             statusCode = status.value().toString(),
             description = description,
@@ -98,7 +98,7 @@ class OperationDsl {
         )
     }
 
-    fun response(status: Int, mediaTypeSpec: MediaTypeSpec, description: String? = null) {
+    public fun response(status: Int, mediaTypeSpec: MediaTypeSpec, description: String? = null) {
         responseSpecs += ResponseSpec(
             statusCode = status.toString(),
             description = description,
@@ -111,18 +111,18 @@ class OperationDsl {
      * ones with the scopes `withScopes(...)` gives. Each call adds another way to meet it, and any one of them
      * is enough. The operation's requirements replace the document's default.
      */
-    fun security(vararg schemes: SchemeRequirement) {
+    public fun security(vararg schemes: SchemeRequirement) {
         check(securitySpecs?.isEmpty() != true) { SECURITY_CONFLICT }
         securitySpecs = securitySpecs.orEmpty().toMutableList().apply { addRequirement(schemes) }
     }
 
     /** Marks the operation as needing no authentication, which overrides the document's default security. */
-    fun noSecurity() {
+    public fun noSecurity() {
         check(securitySpecs.isNullOrEmpty()) { SECURITY_CONFLICT }
         securitySpecs = emptyList()
     }
 
-    fun build(): OperationSpec =
+    internal fun build(): OperationSpec =
         OperationSpec(
             operationId = operationId,
             summary = summary,
@@ -138,7 +138,7 @@ class OperationDsl {
 private const val SECURITY_CONFLICT =
     "An operation can't call both noSecurity(), which means it needs no authentication, and security(...)"
 
-fun operation(block: OperationDsl.() -> Unit): OperationSpec =
+public fun operation(block: OperationDsl.() -> Unit): OperationSpec =
     OperationDsl()
         .apply(block)
         .build()

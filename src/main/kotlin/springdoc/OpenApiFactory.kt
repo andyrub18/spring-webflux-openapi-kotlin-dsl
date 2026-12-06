@@ -12,12 +12,15 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
  *   @Bean
  *   fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
  */
-object OpenApiFactory {
+public object OpenApiFactory {
     /**
      * Creates an OpenApiBridge that writes example values with [objectMapper]. Pass the application's
      * mapper, so that examples look like its responses. [block] sets what applies to the whole document,
      * such as the security every operation needs unless it declares its own.
      */
-    fun bridge(objectMapper: ObjectMapper = jacksonObjectMapper(), block: DocumentDsl.() -> Unit = {}): OpenApiBridge =
+    public fun bridge(
+        objectMapper: ObjectMapper = jacksonObjectMapper(),
+        block: DocumentDsl.() -> Unit = {},
+    ): OpenApiBridge =
         OpenApiBridge(objectMapper, DocumentDsl().apply(block).build())
 }

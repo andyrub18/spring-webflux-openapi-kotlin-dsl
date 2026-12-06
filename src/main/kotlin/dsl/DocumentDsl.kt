@@ -6,7 +6,7 @@ import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 
 /** What applies to the whole document, in the block of `OpenApiFactory.bridge(mapper) { }`. */
 @ApiDsl
-class DocumentDsl internal constructor() {
+public class DocumentDsl internal constructor() {
     private val securitySpecs = mutableListOf<SecurityRequirementSpec>()
 
     /**
@@ -14,7 +14,7 @@ class DocumentDsl internal constructor() {
      * that doesn't declare its own, controllers' included: all of [schemes] together. Each call adds another
      * way to meet it, and any one of them is enough.
      */
-    fun security(vararg schemes: SchemeRequirement) {
+    public fun security(vararg schemes: SchemeRequirement) {
         securitySpecs.addRequirement(schemes)
     }
 
