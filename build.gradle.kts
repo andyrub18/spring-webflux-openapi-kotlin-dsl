@@ -14,6 +14,7 @@ version = "0.1.0"
 // ──────────────────────────────────────────────────────────
 val springFrameworkVersion   = "7.0.5"
 val springdocVersion         = "3.0.1"
+val springBootVersion        = "4.0.1"
 
 
 repositories {
@@ -31,6 +32,9 @@ dependencies {
 
     // Compile against SpringDoc extension points without forcing starter runtime on consumers
     compileOnly("org.springdoc:springdoc-openapi-starter-common:$springdocVersion")
+
+    // The auto-configuration that registers the bridge: springdoc's starter brings Spring Boot's autoconfigure
+    compileOnly("org.springframework.boot:spring-boot-autoconfigure:$springBootVersion")
 
     // Needed for Kotlin generic/type introspection in DSL internals
     implementation(kotlin("reflect"))
@@ -52,7 +56,7 @@ dependencies {
     testImplementation("org.springframework:spring-webflux:$springFrameworkVersion")
     testImplementation("org.springdoc:springdoc-openapi-starter-webflux-scalar:$springdocVersion")
     // A real server for the end-to-end test; same Spring Boot as springdoc 3.0.1 brings in
-    testImplementation("org.springframework.boot:spring-boot-reactor-netty:4.0.1")
+    testImplementation("org.springframework.boot:spring-boot-reactor-netty:$springBootVersion")
     // Same Reactor as spring-webflux 7.0.5 (reactor-core 3.8.3)
     testImplementation(platform("io.projectreactor:reactor-bom:2025.0.3"))
     testImplementation("io.projectreactor:reactor-test")

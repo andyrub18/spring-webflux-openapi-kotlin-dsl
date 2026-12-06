@@ -8,6 +8,7 @@ import io.github.andyrub18.openapi.dsl.body
 import io.github.andyrub18.openapi.dsl.oauth2Scheme
 import io.github.andyrub18.openapi.fixtures.TestCountersDto
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
+import io.github.andyrub18.openapi.fixtures.TestEventDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestNoteDto
 import io.github.andyrub18.openapi.fixtures.TestOrderId
@@ -35,12 +36,14 @@ import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.buildAndAwait
 import org.springframework.web.reactive.function.server.coRouter
 import org.springframework.web.reactive.function.server.router
+import io.swagger.v3.core.converter.ModelConverters
 import io.swagger.v3.core.util.Json
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -169,17 +172,22 @@ class OpenApiIntegrationTest {
         fun quota() = TestQuotaDto(remaining = 4_000_000_000u, burst = 200u)
     }
 
+    /** An application that declares no bridge, which the library's auto-configuration then registers. */
     @SpringBootConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     class OtherApp {
         @Bean
         fun reportRoutes() = router {
             GET("/reports") { ServerResponse.ok().build() }
-            documents { operationId = "listReports" }
+            documents {
+                operationId = "listReports"
+                queryParameter<UInt?>("limit")
+                response(HttpStatus.OK, body<TestEventDto> {
+                    example("event") { value = TestEventDto("created", Instant.parse("2026-12-01T10:00:00Z")) }
+                })
+                response(HttpStatus.TOO_MANY_REQUESTS, body<TestQuotaDto>())
+            }
         }
-
-        @Bean
-        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -192,9 +200,6 @@ class OpenApiIntegrationTest {
             }
             documents { operationId = "getOrder" }
         }
-
-        @Bean
-        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -207,15 +212,19 @@ class OpenApiIntegrationTest {
             GET("/invoices") { ServerResponse.ok().build() }
             documents { security(basicScheme(name = "auth")) }
         }
-
-        @Bean
-        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
     }
 
-    private fun start(application: Class<*>): ConfigurableApplicationContext =
+    private fun start(application: Class<*>, vararg properties: String): ConfigurableApplicationContext =
         SpringApplicationBuilder(application)
-            .properties("server.port=0", "spring.main.banner-mode=off")
+            .properties("server.port=0", "spring.main.banner-mode=off", *properties)
             .run()
+
+    /** Starts [application] with [properties], runs [block] on it, and closes it. */
+    private fun <T> withApplication(
+        application: Class<*>,
+        vararg properties: String,
+        block: (ConfigurableApplicationContext) -> T,
+    ): T = start(application, *properties).use(block)
 
     private fun fetchDocument(context: ConfigurableApplicationContext): JsonNode {
         val port = context.environment.getRequiredProperty("local.server.port")
@@ -244,13 +253,72 @@ class OpenApiIntegrationTest {
 
     @Test
     fun `another application in the same JVM lists only its own routes`() {
-        val other = start(OtherApp::class.java)
-        try {
+        withApplication(OtherApp::class.java) { other ->
             assertEquals(listOf("/reports"), fetchDocument(other).path("paths").names())
-        } finally {
-            other.close()
         }
     }
+
+    // ── auto-configuration ────────────────────────────────────────────────────
+
+    @Test
+    fun `an application without a bridge of its own gets one, which writes examples with its JsonMapper`() {
+        withApplication(OtherApp::class.java, "spring.jackson.property-naming-strategy=SNAKE_CASE") { other ->
+            val document = fetchDocument(other)
+            val get = document.path("paths").path("/reports").path("get")
+            assertEquals("listReports", get.path("operationId").asText())
+            assertEquals(
+                """{"event_name":"created","occurred_at":"2026-12-01T10:00:00Z"}""",
+                document.path("components").path("examples").path("event").path("value").toString(),
+            )
+        }
+    }
+
+    @Test
+    fun `the bridge the library configures is one of springdoc's model converters too`() {
+        val uint32 = """{"type":"integer","format":"uint32","minimum":0,"maximum":4294967295}"""
+        withApplication(OtherApp::class.java) { other ->
+            // swagger-core's converters are global, and still hold the bridge of the application this class
+            // started, so check that springdoc registered this one
+            val bridge = other.getBean(OpenApiBridge::class.java)
+            assertTrue(ModelConverters.getInstance(true).converters.any { it === bridge })
+            val document = fetchDocument(other)
+            val limit = document.path("paths").path("/reports").path("get").path("parameters").path(0)
+            assertJsonEquals(uint32, limit.path("schema").toString())
+            val quota = document.path("components").path("schemas").path("TestQuotaDto")
+            assertJsonEquals(uint32, quota.path("properties").path("remaining").toString())
+        }
+    }
+
+    @Test
+    fun `an application's own bridge replaces the one the library would configure`() {
+        assertEquals(setOf("openApiBridge"), context.getBeansOfType(OpenApiBridge::class.java).keys)
+        // Set by DocumentedApp's own bridge
+        assertEquals("""[{"bearerAuth":[]}]""", document.path("security").toString())
+    }
+
+    @Test
+    fun `no bridge is configured when springdoc is turned off`() {
+        withApplication(OtherApp::class.java, "springdoc.api-docs.enabled=false") { other ->
+            assertEquals(emptyMap(), other.getBeansOfType(OpenApiBridge::class.java))
+        }
+    }
+
+    @Test
+    fun `no bridge is configured outside a reactive web application`() {
+        withApplication(OtherApp::class.java, "spring.main.web-application-type=none") { other ->
+            assertEquals(emptyMap(), other.getBeansOfType(OpenApiBridge::class.java))
+        }
+    }
+
+    @Test
+    fun `no bridge is configured without the application's JsonMapper`() {
+        val jackson = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration"
+        withApplication(OtherApp::class.java, "spring.autoconfigure.exclude=$jackson") { other ->
+            assertEquals(emptyMap(), other.getBeansOfType(OpenApiBridge::class.java))
+        }
+    }
+
+    // ── documents ─────────────────────────────────────────────────────────────
 
     @Test
     fun `a documented route is in the served document`() {

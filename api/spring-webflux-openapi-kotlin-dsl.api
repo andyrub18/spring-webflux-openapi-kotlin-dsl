@@ -1,3 +1,8 @@
+public final class io/github/andyrub18/openapi/autoconfigure/OpenApiDslAutoConfiguration {
+	public fun <init> ()V
+	public final fun openApiBridge (Ltools/jackson/databind/json/JsonMapper;)Lio/github/andyrub18/openapi/springdoc/OpenApiBridge;
+}
+
 public abstract interface annotation class io/github/andyrub18/openapi/dsl/ApiDsl : java/lang/annotation/Annotation {
 }
 
