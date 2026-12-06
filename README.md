@@ -71,11 +71,13 @@ every route that accepts the same body.
 
 What works: the DSL, and routes documented in Spring's `router { }` and `coRouter { }`, nests and
 predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, parameters,
-responses, request and response bodies with their schemas, and named examples.
+security requirements, responses, request and response bodies with their schemas, and named examples.
 
 Not supported yet:
 
-- Security requirements and response headers.
+- Response headers.
+- `mutualTLS` security schemes, and optional security, which lets a route be called with or without
+  credentials.
 - `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
   runs a group's own customizers, not the library's.
 
@@ -136,7 +138,8 @@ document springdoc serves.
 
 The mapper turns example values into JSON. Pass your application's Jackson 3 `JsonMapper`, so that
 examples have the same property names and date format as your responses; without an argument, the bean
-creates a mapper with Jackson's defaults.
+creates a mapper with Jackson's defaults. An optional block sets what applies to the whole document: see
+[Security](#security).
 
 ### Document routes
 
@@ -210,7 +213,7 @@ documents {
 - The example has the parameter's type, and your mapper writes it, as it does body examples.
 - A parameter is unique by name and location, header names ignoring case: declaring one twice in an
   operation fails when the router is built. So does a header parameter named `Accept`, `Content-Type` or
-  `Authorization`, which OpenAPI ignores.
+  `Authorization`, which OpenAPI ignores: describe `Authorization` with a [security scheme](#security).
 - A `pathParameter` whose name isn't a variable of the route's path stops the application from starting.
 - Path parameters come first, in the path's order, then the others in the order you declare them. If
   springdoc already documents the route, its parameters are kept, unless you declare one with the same name
@@ -251,6 +254,66 @@ response(HttpStatus.OK) {
 A response without a description gets the one springdoc gives controller responses: the status's reason
 phrase, such as `Not Found` for 404, or `default response` for a code without one. An operation without
 any response gets `200` with the description `OK`, since OpenAPI requires at least one.
+
+### Security
+
+Define each security scheme once, then say in `documents { }` which ones a route requires:
+
+```kotlin
+val bearer = bearerScheme { bearerFormat = "JWT" }
+val apiKey = apiKeyScheme(ApiKeyLocation.HEADER, "X-API-Key")
+val oauth = oauth2Scheme {
+    authorizationCode(
+        authorizationUrl = "https://auth.example.com/authorize",
+        tokenUrl = "https://auth.example.com/token",
+    ) {
+        scope("orders:read", "Read orders")
+        scope("orders:write", "Create and change orders")
+    }
+}
+
+GET("/{id}", handler::get)
+documents {
+    security(oauth.withScopes("orders:read"))  // OAuth2, with this scope
+    security(apiKey, bearer)                   // or both the API key and a token
+    response(HttpStatus.OK, orderBody)
+}
+GET("/{id}/status", handler::status)
+documents { noSecurity() }
+```
+
+- The schemes are `bearerScheme`, `basicScheme`, `apiKeyScheme`, `oauth2Scheme`, with the flows
+  `authorizationCode`, `clientCredentials`, `password` and `implicit`, and `openIdConnectScheme`. Each has a
+  `description`, and an optional `name`, its key under `components/securitySchemes`, which Swagger UI shows:
+  `bearerAuth`, `basicAuth`, `apiKeyAuth`, `oauth2` or `openIdConnect` unless you give another.
+- Each `security(...)` call is one way to meet the route's security, and any one of them is enough. The
+  schemes in one call are all required together.
+- `withScopes(...)`, on OAuth2 and OpenID Connect schemes only, gives the scopes the route needs. A scope
+  that none of an OAuth2 scheme's flows define, such as `oauth.withScopes("orders:reed")`, fails at once.
+- `noSecurity()` marks a route that needs nothing. It's written as `"security": []`, which overrides the
+  document's default.
+- A route that calls neither keeps the security springdoc already has for it, if any. Otherwise the
+  document's default applies to it.
+- A route that calls both, or declares the same requirement twice, fails when the router is built.
+
+To require a scheme on every operation that doesn't declare its own, your controllers' included, give the
+bean a default:
+
+```kotlin
+@Bean
+fun openApiBridge(mapper: JsonMapper) = OpenApiFactory.bridge(mapper) {
+    security(bearer)
+}
+```
+
+The default is added to the document's top-level `security`, after any requirement your `OpenAPI` bean or
+springdoc's properties declare.
+
+The document's `components/securitySchemes` holds each scheme a route or the default uses, under its name.
+If it already has a scheme under that name, from `@SecurityScheme` or your `OpenAPI` bean, that one is
+kept. Two different schemes with the same name stop the application from starting.
+
+The library documents what a route requires. It doesn't read or check your Spring Security configuration.
 
 ### Reusing bodies, examples, responses and operations
 

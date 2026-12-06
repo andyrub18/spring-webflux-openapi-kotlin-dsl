@@ -6,6 +6,8 @@ import io.github.andyrub18.openapi.model.ParameterLocation
 import io.github.andyrub18.openapi.model.ParameterSpec
 import io.github.andyrub18.openapi.model.RequestBodySpec
 import io.github.andyrub18.openapi.model.ResponseSpec
+import io.github.andyrub18.openapi.model.SchemeRequirement
+import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 import org.springframework.http.HttpStatus
 import kotlin.reflect.typeOf
 
@@ -19,6 +21,7 @@ class OperationDsl {
     private val parameterSpecs = mutableListOf<ParameterSpec>()
     private var requestBodySpec: RequestBodySpec? = null
     private val responseSpecs = mutableListOf<ResponseSpec>()
+    private var securitySpecs: List<SecurityRequirementSpec>? = null
 
     /**
      * Adds parameters, such as ones defined with the top-level [pathParameter] or [queryParameter] to be
@@ -103,6 +106,22 @@ class OperationDsl {
         )
     }
 
+    /**
+     * Adds a security requirement: the operation needs all of [schemes] together, OAuth2 and OpenID Connect
+     * ones with the scopes `withScopes(...)` gives. Each call adds another way to meet it, and any one of them
+     * is enough. The operation's requirements replace the document's default.
+     */
+    fun security(vararg schemes: SchemeRequirement) {
+        check(securitySpecs?.isEmpty() != true) { SECURITY_CONFLICT }
+        securitySpecs = securitySpecs.orEmpty().toMutableList().apply { addRequirement(schemes) }
+    }
+
+    /** Marks the operation as needing no authentication, which overrides the document's default security. */
+    fun noSecurity() {
+        check(securitySpecs.isNullOrEmpty()) { SECURITY_CONFLICT }
+        securitySpecs = emptyList()
+    }
+
     fun build(): OperationSpec =
         OperationSpec(
             operationId = operationId,
@@ -111,9 +130,13 @@ class OperationDsl {
             tags = tags,
             parameters = parameterSpecs.toList(),
             requestBody = requestBodySpec,
-            responses = responseSpecs.toList()
+            responses = responseSpecs.toList(),
+            security = securitySpecs?.toList(),
         )
 }
+
+private const val SECURITY_CONFLICT =
+    "An operation can't call both noSecurity(), which means it needs no authentication, and security(...)"
 
 fun operation(block: OperationDsl.() -> Unit): OperationSpec =
     OperationDsl()

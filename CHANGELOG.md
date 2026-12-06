@@ -12,6 +12,11 @@ installed a build from this repository.
 
 ### Added
 
+- Security requirements. Schemes are defined once with `bearerScheme`, `basicScheme`, `apiKeyScheme`,
+  `oauth2Scheme` and `openIdConnectScheme`. A route requires them in `documents { }` with `security(...)`,
+  OAuth2 and OpenID Connect ones with `withScopes(...)`, or needs none with `noSecurity()`. A default for
+  the whole document goes in `OpenApiFactory.bridge(mapper) { security(...) }`. The schemes in use are
+  added to `components/securitySchemes`.
 - Parameters: `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, in
   `documents { }`, or at top level to share them with `parameters(...)`. The type becomes the schema, a
   nullable type makes the parameter optional, and the example has the parameter's type. Every variable in a

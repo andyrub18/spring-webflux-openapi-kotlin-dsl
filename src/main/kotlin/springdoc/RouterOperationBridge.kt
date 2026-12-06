@@ -32,7 +32,8 @@ import kotlin.reflect.typeOf
  *
  * The schemas of bodies and parameters are resolved by springdoc: the classes they use are added to the
  * document's `components`, in its OpenAPI version. Examples are added to `components/examples`, their values
- * written as JSON by the application's [objectMapper], as are the examples of parameters.
+ * written as JSON by the application's [objectMapper], as are the examples of parameters. The security schemes
+ * an operation requires are added to `components/securitySchemes`.
  */
 class RouterOperationBridge(
     private val objectMapper: ObjectMapper
@@ -61,6 +62,10 @@ class RouterOperationBridge(
                 apiResponses.addApiResponse(responseSpec.statusCode, mapResponse(responseSpec, openApi))
             }
             operation.responses = apiResponses
+        }
+
+        spec.security?.let { requirements ->
+            operation.security = requirements.mapTo(mutableListOf()) { securityRequirement(it, openApi) }
         }
     }
 

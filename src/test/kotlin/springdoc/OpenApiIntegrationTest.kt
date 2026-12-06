@@ -1,7 +1,11 @@
 package io.github.andyrub18.openapi.springdoc
 
 import com.fasterxml.jackson.databind.JsonNode
+import io.github.andyrub18.openapi.dsl.apiKeyScheme
+import io.github.andyrub18.openapi.dsl.basicScheme
+import io.github.andyrub18.openapi.dsl.bearerScheme
 import io.github.andyrub18.openapi.dsl.body
+import io.github.andyrub18.openapi.dsl.oauth2Scheme
 import io.github.andyrub18.openapi.fixtures.TestCustomerDto
 import io.github.andyrub18.openapi.fixtures.TestLineDto
 import io.github.andyrub18.openapi.fixtures.TestNoteDto
@@ -9,6 +13,7 @@ import io.github.andyrub18.openapi.fixtures.TestOrderDto
 import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
+import io.github.andyrub18.openapi.model.ApiKeyLocation
 import io.github.andyrub18.openapi.webflux.documents
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -35,7 +40,14 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+
+private val bearer = bearerScheme { bearerFormat = "JWT" }
+private val apiKey = apiKeyScheme(ApiKeyLocation.HEADER, "X-API-Key")
+private val oauth = oauth2Scheme {
+    clientCredentials(tokenUrl = "https://auth.example.com/token") { scope("orders:read", "Read orders") }
+}
 
 /**
  * Starts an application wired as the README says, and reads the document springdoc serves.
@@ -58,6 +70,8 @@ class OpenApiIntegrationTest {
                     example = 42
                 }
                 headerParameter<UUID>("X-Request-Id")
+                security(oauth.withScopes("orders:read"))
+                security(apiKey)
                 response(HttpStatus.OK) { description = "The order" }
                 response(HttpStatus.NOT_FOUND) { description = "No such order" }
             }
@@ -89,6 +103,7 @@ class OpenApiIntegrationTest {
             GET("/orders/{id}/note") { ServerResponse.ok().build() }
             documents {
                 operationId = "getOrderNote"
+                noSecurity()
                 response(HttpStatus.OK, body<String> { mediaType = "text/plain" })
             }
             PUT("/orders/{id}/note") { ServerResponse.noContent().build() }
@@ -111,7 +126,9 @@ class OpenApiIntegrationTest {
         }
 
         @Bean
-        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) {
+            security(bearer)
+        }
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -136,6 +153,21 @@ class OpenApiIntegrationTest {
                 GET("/{id}") { ServerResponse.ok().build() }
             }
             documents { operationId = "getOrder" }
+        }
+
+        @Bean
+        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper)
+    }
+
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    class ConflictingSchemesApp {
+        @Bean
+        fun orderRoutes() = router {
+            GET("/orders") { ServerResponse.ok().build() }
+            documents { security(bearerScheme(name = "auth")) }
+            GET("/invoices") { ServerResponse.ok().build() }
+            documents { security(basicScheme(name = "auth")) }
         }
 
         @Bean
@@ -303,5 +335,35 @@ class OpenApiIntegrationTest {
         )
         val list = example(paths.path("/orders").path("get"))
         assertEquals("""[{"id":1,"name":"book"}]""", list.path("value").toString())
+    }
+
+    @Test
+    fun `the default security is the document's, and each route's own is on its operation`() {
+        assertEquals("""[{"bearerAuth":[]}]""", document.path("security").toString())
+        assertEquals(
+            """[{"oauth2":["orders:read"]},{"apiKeyAuth":[]}]""",
+            paths.path("/orders/{id}").path("get").path("security").toString(),
+        )
+        assertEquals("[]", paths.path("/orders/{id}/note").path("get").path("security").toString())
+        val delete = paths.path("/orders/{id}").path("delete")
+        assertFalse(delete.has("security"), delete.toString())
+    }
+
+    @Test
+    fun `the schemes the default and the routes use are served in components`() {
+        assertEquals(
+            """{"bearerAuth":{"type":"http","scheme":"bearer","bearerFormat":"JWT"},""" +
+                """"oauth2":{"type":"oauth2","flows":{"clientCredentials":{""" +
+                """"tokenUrl":"https://auth.example.com/token","scopes":{"orders:read":"Read orders"}}}},""" +
+                """"apiKeyAuth":{"type":"apiKey","name":"X-API-Key","in":"header"}}""",
+            document.path("components").path("securitySchemes").toString(),
+        )
+    }
+
+    @Test
+    fun `an application whose routes use two different schemes with the same name fails to start`() {
+        val error = assertFailsWith<IllegalStateException> { start(ConflictingSchemesApp::class.java) }
+
+        assertContains(error.message.orEmpty(), "Two different security schemes are named \"auth\"")
     }
 }
