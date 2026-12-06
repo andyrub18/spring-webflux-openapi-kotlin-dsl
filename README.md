@@ -71,11 +71,11 @@ every route that accepts the same body.
 
 What works: the DSL, and routes documented in Spring's `router { }` and `coRouter { }`, nests and
 predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, parameters,
-security requirements, responses, request and response bodies with their schemas, and named examples.
+security requirements, responses with their headers, request and response bodies with their schemas, and
+named examples.
 
 Not supported yet:
 
-- Response headers.
 - `mutualTLS` security schemes, and optional security, which lets a route be called with or without
   credentials.
 - `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
@@ -255,6 +255,27 @@ A response without a description gets the one springdoc gives controller respons
 phrase, such as `Not Found` for 404, or `default response` for a code without one. An operation without
 any response gets `200` with the description `OK`, since OpenAPI requires at least one.
 
+A response lists the headers it sends with `header<T>`, in its block:
+
+```kotlin
+response(HttpStatus.CREATED) {
+    description = "Created"
+    content(orderBody)
+    header<URI>("Location") {
+        description = "The new order's URL"
+        example = URI("https://api.example.com/orders/42")
+    }
+    header<Int?>("X-Rate-Limit-Remaining")
+}
+```
+
+- As with parameters, the type becomes the header's schema, and the example has the header's type.
+- A header is required, meaning the response always sends it, unless its type is nullable:
+  `X-Rate-Limit-Remaining` above is optional.
+- A header is unique in its response, ignoring case: declaring one twice fails when the router is built. So
+  does a header named `Content-Type`, which OpenAPI ignores, since the media type comes from the content.
+- The one-line `response(status, body, description)` has no headers: use the block, with `content(body)`.
+
 ### Security
 
 Define each security scheme once, then say in `documents { }` which ones a route requires:
@@ -354,12 +375,18 @@ uses it. Examples on different bodies may share a name: each keeps its own value
 as `paid_2` under `components/examples`.
 
 The parameter functions, `response(...)` and `operation { }` also work outside a route, so shared
-parameters, responses and whole operations can be defined once. Inside `documents { }`, the functions of
-the same names add to the operation instead, so pass shared ones with `parameters(...)` and `response(...)`:
+parameters, responses and whole operations can be defined once, and `responseHeader<T>` defines a header
+to share between responses. Inside `documents { }`, the functions of the same names add to the operation
+instead, so pass shared ones with `parameters(...)`, `response(...)` and, in a response's block,
+`headers(...)`:
 
 ```kotlin
 val orderId = pathParameter<Long>("id") { description = "The order's id" }
-val notFound = response(HttpStatus.NOT_FOUND) { description = "No such order" }
+val rateLimit = responseHeader<Int>("X-Rate-Limit-Remaining") { description = "Requests left this hour" }
+val notFound = response(HttpStatus.NOT_FOUND) {
+    description = "No such order"
+    headers(rateLimit)
+}
 
 val getOrder = operation {
     summary = "Get an order"

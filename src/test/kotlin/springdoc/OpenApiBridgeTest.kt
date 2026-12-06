@@ -46,6 +46,7 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.PropertyNamingStrategies
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -343,6 +344,74 @@ class OpenApiBridgeTest {
             listOf("id" to "From an annotation", "fromAnnotation" to "", "x-trace" to "New", "page" to ""),
             parameters.map { it.path("name").asText() to it.path("description").asText() },
         )
+    }
+
+    // ── response headers, in OpenAPI 3.0 and 3.1 ─────────────────────────────
+
+    /** The headers of the [status] response of the [method] operation on [path], as JSON. */
+    private fun JsonNode.headers(path: String, status: String, method: String = "get"): String =
+        path("paths").path(path).path(method).path("responses").path(status).path("headers").toString()
+
+    @ParameterizedTest
+    @EnumSource(SpecVersion::class)
+    fun `a response header's type becomes its schema, inline`(version: SpecVersion) {
+        documented(HttpMethod.POST, "/orders") {
+            response(HttpStatus.CREATED) {
+                header<URI>("Location") {
+                    description = "The new order's URL"
+                    example = URI("https://api.example.com/orders/42")
+                }
+                header<Int?>("X-Rate-Limit-Remaining")
+                header<UUID>("X-Request-Id") { deprecated = true }
+                header<List<TestStatus>?>("X-Statuses")
+            }
+        }
+
+        val document = customise(openApi(version))
+
+        assertEquals(
+            """{"Location":{"description":"The new order's URL","required":true,""" +
+                """"schema":{"type":"string","format":"uri"},"example":"https://api.example.com/orders/42"},""" +
+                """"X-Rate-Limit-Remaining":{"schema":{"type":"integer","format":"int32"}},""" +
+                """"X-Request-Id":{"required":true,"deprecated":true,"schema":{"type":"string","format":"uuid"}},""" +
+                """"X-Statuses":{"schema":{"type":"array","items":{"type":"string","enum":["OPEN","PAID"]}}}}""",
+            document.headers("/orders", "201", method = "post"),
+        )
+        assertFalse(document.path("components").has("schemas"), document.path("components").toString())
+    }
+
+    @Test
+    fun `a response header's example is written by the application's mapper`() {
+        documented(HttpMethod.GET, "/orders") {
+            response(HttpStatus.OK) {
+                header<LocalDate>("X-Valid-Until") { example = LocalDate.of(2026, 12, 31) }
+                header<TestStatus?>("X-Status") { example = TestStatus.PAID }
+            }
+        }
+
+        assertEquals(
+            """{"X-Valid-Until":{"required":true,"schema":{"type":"string","format":"date"},""" +
+                """"example":"2026-12-31"},""" +
+                """"X-Status":{"schema":{"type":"string","enum":["OPEN","PAID"]},"example":"PAID"}}""",
+            customise().headers("/orders", "200"),
+        )
+    }
+
+    @Test
+    fun `headers come before the response's content, and a response without headers has none`() {
+        documented(HttpMethod.GET, "/orders") {
+            response(HttpStatus.OK) {
+                description = "The orders"
+                content(body<List<TestResponseDto>>())
+                header<Int>("X-Total-Count")
+            }
+            response(HttpStatus.NOT_FOUND) { description = "No orders" }
+        }
+
+        val responses = customise().path("paths").path("/orders").path("get").path("responses")
+
+        assertEquals(listOf("description", "headers", "content"), responses.path("200").names())
+        assertFalse(responses.path("404").has("headers"), responses.toString())
     }
 
     // ── body schemas, in OpenAPI 3.0 and 3.1 ─────────────────────────────────

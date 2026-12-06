@@ -16,7 +16,9 @@ import io.github.andyrub18.openapi.model.OpenIdConnectSecurityScheme
 import io.github.andyrub18.openapi.model.ParameterLocation
 import io.github.andyrub18.openapi.model.SecurityRequirementSpec
 import org.springframework.http.HttpStatus
+import java.net.URI
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -346,6 +348,91 @@ class OperationDslTest {
             assertTrue(error.message.orEmpty().startsWith("OpenAPI ignores a header parameter named \"$name\""))
         }
         assertEquals("Accept", queryParameter<String?>("Accept").name)
+    }
+
+    // ── response headers ──────────────────────────────────────────────────────
+
+    @Test
+    fun `a response header keeps its name, type, description, example and deprecation`() {
+        val spec = response(HttpStatus.CREATED) {
+            header<URI>("Location") {
+                description = "The new order's URL"
+                example = URI("https://api.example.com/orders/42")
+                deprecated = true
+            }
+        }
+
+        val header = spec.headers.single()
+        assertEquals("Location", header.name)
+        assertEquals(typeOf<URI>(), header.kotlinType)
+        assertEquals("The new order's URL", header.description)
+        assertEquals(URI("https://api.example.com/orders/42"), header.example)
+        assertTrue(header.deprecated)
+    }
+
+    @Test
+    fun `a response header is required unless its type is nullable`() {
+        val spec = operation {
+            response(HttpStatus.OK) {
+                header<UUID>("X-Request-Id")
+                header<Int?>("X-Rate-Limit-Remaining")
+            }
+        }
+
+        assertEquals(
+            listOf("X-Request-Id" to true, "X-Rate-Limit-Remaining" to false),
+            spec.responses.single().headers.map { it.name to it.required },
+        )
+    }
+
+    @Test
+    fun `a response has no headers unless it declares some`() {
+        assertTrue(response(HttpStatus.OK) { description = "OK" }.headers.isEmpty())
+        assertTrue(response(HttpStatus.OK, body<TestResponseDto>()).headers.isEmpty())
+    }
+
+    @Test
+    fun `a header defined once can be shared by several responses`() {
+        val rateLimit = responseHeader<Int>("X-Rate-Limit-Remaining") { description = "Requests left this hour" }
+
+        val spec = operation {
+            response(HttpStatus.OK) {
+                headers(rateLimit)
+                header<UUID>("X-Request-Id")
+            }
+            response(HttpStatus.TOO_MANY_REQUESTS) {
+                headers(rateLimit, responseHeader<Long>("Retry-After"))
+            }
+        }
+
+        assertEquals(listOf("X-Rate-Limit-Remaining", "X-Request-Id"), spec.responses[0].headers.map { it.name })
+        assertEquals(listOf("X-Rate-Limit-Remaining", "Retry-After"), spec.responses[1].headers.map { it.name })
+        assertSame(rateLimit, spec.responses[1].headers.first())
+    }
+
+    @Test
+    fun `the same header twice in one response is rejected, ignoring case`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            response(HttpStatus.OK) {
+                header<String>("X-Request-Id")
+                headers(responseHeader<String>("x-request-id"))
+            }
+        }
+
+        assertEquals("Header \"x-request-id\" is declared twice in this response", error.message)
+    }
+
+    @Test
+    fun `a response header named Content-Type, or with a blank name, is rejected`() {
+        for (name in listOf("Content-Type", "content-type")) {
+            val error = assertFailsWith<IllegalArgumentException>(name) { responseHeader<String>(name) }
+            assertEquals(
+                "OpenAPI ignores a response header named \"$name\": the media type comes from the response's content",
+                error.message,
+            )
+        }
+        val blank = assertFailsWith<IllegalArgumentException> { response(HttpStatus.OK) { header<String>(" ") } }
+        assertEquals("A header's name must not be blank", blank.message)
     }
 
     // ── security schemes ──────────────────────────────────────────────────────

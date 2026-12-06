@@ -26,17 +26,18 @@ on, and how changes are made. For what the library does and how to use it, see t
 | --- | --- |
 | `src/main/kotlin/dsl/OperationDsl.kt` | `operation { }` and the builder behind `documents { }`: the operation's fields, parameters, request body, responses and security requirements |
 | `src/main/kotlin/dsl/RequestBodyDsl.kt` | The `requestBody { }` block and its `json<T> { }` |
-| `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, and top-level `response(...)` functions that build reusable responses |
+| `src/main/kotlin/dsl/ResponseDsl.kt` | The `response(...) { }` block, with its headers, and top-level `response(...)` functions that build reusable responses |
+| `src/main/kotlin/dsl/HeaderDsl.kt` | `responseHeader<T>`, which builds reusable response headers, and the builder behind `header<T> { }` in a response's block; captures the header's Kotlin type with `typeOf<T>()`, required unless nullable |
 | `src/main/kotlin/dsl/ParameterDsl.kt` | `pathParameter<T>`, `queryParameter<T>`, `headerParameter<T>` and `cookieParameter<T>`, which build reusable parameters; captures the parameter's Kotlin type with `typeOf<T>()`, required unless nullable |
 | `src/main/kotlin/dsl/BodyDsl.kt` | `body<T> { }`, which builds a request or response body, and its `example(name) { }`, whose `value` has the body's type; captures the body's Kotlin type with `typeOf<T>()` |
 | `src/main/kotlin/dsl/SecurityDsl.kt` | `bearerScheme`, `basicScheme`, `apiKeyScheme`, `oauth2Scheme` and `openIdConnectScheme`, which build reusable security schemes, and the checks `security(...)` makes on a requirement |
 | `src/main/kotlin/dsl/DocumentDsl.kt` | The block of `OpenApiFactory.bridge(mapper) { }`: what applies to the whole document, its default security |
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
-| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
+| `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `HeaderSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
 | `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
 | `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, the one bean applications register: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it, and adds the document's default security; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name |
-| `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `MediaType`), with bodies' schemas resolved by springdoc and examples added to `components/examples` |
+| `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `Header`, `MediaType`), with the schemas of bodies, parameters and headers resolved by springdoc and examples added to `components/examples` |
 | `src/main/kotlin/springdoc/SecurityBridge.kt` | Converts security schemes and requirements into swagger-core's `SecurityScheme` and `SecurityRequirement`, adding the schemes in use to `components/securitySchemes` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document |
 | `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
@@ -82,6 +83,8 @@ as the Kotlin coding conventions recommend.
      springdoc already has, then the other declared ones, each replacing one springdoc has with the same
      name and location. A parameter's schema comes from `extractSchema` too, and its example goes through
      the application's mapper.
+   - A response's headers come before its content. Each header's schema comes from `extractSchema`, and
+     its example goes through the application's mapper, as for parameters.
    - Each example is added to `components/examples` under its name, or `name_2`, `name_3`... if a
      different example already has that key; an equal example already there is reused. The media type
      lists it under its name, with a `$ref` to that key. Its value goes through the application's mapper
@@ -125,14 +128,14 @@ as the Kotlin coding conventions recommend.
 - **Every path variable has a path parameter.** OpenAPI requires one for each `{…}` in a path, and
   springdoc adds none for functional routes, so `RouterOperationBridge` adds those the route doesn't
   declare. `OpenApiIntegrationTest` checks the served document for missing ones.
-- **Body and parameter schemas come from springdoc.** Resolve a body's or parameter's type with
-  `SpringDocAnnotationsUtils.extractSchema`, passing the document's `components` and `specVersion`, as
-  springdoc does for the operations it adds itself (Spring Data REST, Spring Cloud Function). That gives
-  the schemas springdoc would build for a controller, with the model converters the application
-  registered, in the OpenAPI version being served, and adds what a `$ref` points to in the same call. Don't
-  name schemas or build `$ref`s to them in this library.
-- **Examples are typed.** An example's value has the type of its body or parameter, `T?`, so the compiler
-  checks it against the schema. Don't widen it to `Any?`.
+- **Body, parameter and header schemas come from springdoc.** Resolve a body's, parameter's or header's
+  type with `SpringDocAnnotationsUtils.extractSchema`, passing the document's `components` and
+  `specVersion`, as springdoc does for the operations it adds itself (Spring Data REST, Spring Cloud
+  Function). That gives the schemas springdoc would build for a controller, with the model converters the
+  application registered, in the OpenAPI version being served, and adds what a `$ref` points to in the
+  same call. Don't name schemas or build `$ref`s to them in this library.
+- **Examples are typed.** An example's value has the type of its body, parameter or header, `T?`, so the
+  compiler checks it against the schema. Don't widen it to `Any?`.
 - **Examples live in their bodies.** Defining an example registers nothing; `OpenApiBridge` collects the
   examples of the documented routes while it builds each document, and picks their keys in
   `components/examples` then. So only examples a route uses appear, and nothing global decides between
@@ -144,8 +147,8 @@ as the Kotlin coding conventions recommend.
 - **Builders are mutable, specs are not.** Each DSL block fills a new builder and returns a `*Spec` data
   class holding copies of its lists, so one spec can be shared by many routes.
 - **Mark every DSL builder with `@ApiDsl`.**
-- **Functions that capture a body's or parameter's type stay `inline` with a `reified` type parameter**, so that
-  `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
+- **Functions that capture a body's, parameter's or header's type stay `inline` with a `reified` type
+  parameter**, so that `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
 
 ## Tests
 

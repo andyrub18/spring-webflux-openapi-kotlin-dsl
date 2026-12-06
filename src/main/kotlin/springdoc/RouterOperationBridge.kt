@@ -2,6 +2,7 @@ package io.github.andyrub18.openapi.springdoc
 
 import io.github.andyrub18.openapi.internal.MappingUtils
 import io.github.andyrub18.openapi.model.ExampleSpec
+import io.github.andyrub18.openapi.model.HeaderSpec
 import io.github.andyrub18.openapi.model.MediaTypeSpec
 import io.github.andyrub18.openapi.model.OperationSpec
 import io.github.andyrub18.openapi.model.ParameterLocation
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.examples.Example
+import io.swagger.v3.oas.models.headers.Header
 import io.swagger.v3.oas.models.media.Content
 import io.swagger.v3.oas.models.media.MediaType
 import io.swagger.v3.oas.models.media.Schema
@@ -30,10 +32,10 @@ import kotlin.reflect.typeOf
  * Converts DSL OperationSpec into SpringDoc/Swagger OpenAPI model objects, within the [OpenAPI] document
  * the operation belongs to.
  *
- * The schemas of bodies and parameters are resolved by springdoc: the classes they use are added to the
- * document's `components`, in its OpenAPI version. Examples are added to `components/examples`, their values
- * written as JSON by the application's [objectMapper], as are the examples of parameters. The security schemes
- * an operation requires are added to `components/securitySchemes`.
+ * The schemas of bodies, parameters and response headers are resolved by springdoc: the classes they use are
+ * added to the document's `components`, in its OpenAPI version. Examples are added to `components/examples`,
+ * their values written as JSON by the application's [objectMapper], as are the examples of parameters and
+ * headers. The security schemes an operation requires are added to `components/securitySchemes`.
  */
 class RouterOperationBridge(
     private val objectMapper: ObjectMapper
@@ -125,9 +127,20 @@ class RouterOperationBridge(
             // Without one, the description springdoc gives its own responses: the status's reason phrase
             if (spec.description != null) description = spec.description
             else GenericResponseService.setDescription(spec.statusCode, this)
+            spec.headers.forEach { addHeaderObject(it.name, mapHeader(it, openApi)) }
             if (spec.content.isNotEmpty()) {
                 content = mapContent(spec.content, openApi)
             }
+        }
+
+    private fun mapHeader(spec: HeaderSpec, openApi: OpenAPI): Header =
+        Header().apply {
+            description = spec.description
+            // Absent means optional; assigning false would still write "required": false
+            if (spec.required) required = true
+            if (spec.deprecated) deprecated = true
+            schema = schemaOf(spec.kotlinType, openApi)
+            spec.example?.let { example = jsonValue(it) }
         }
 
     private fun mapContent(mediaTypeSpecs: List<MediaTypeSpec>, openApi: OpenAPI): Content =
@@ -147,8 +160,8 @@ class RouterOperationBridge(
         }
 
     /**
-     * The schema of a body or parameter of type [kType], resolved by springdoc as it resolves its own: a `$ref` for a
-     * class, whose schema is added to `components` with those of the classes it uses, and an inline
+     * The schema of a body, parameter or header of type [kType], resolved by springdoc as it resolves its own:
+     * a `$ref` for a class, whose schema is added to `components` with those of the classes it uses, and an inline
      * schema for arrays, maps and built-in types such as `String`. Null if springdoc can't resolve it,
      * which it logs.
      */
