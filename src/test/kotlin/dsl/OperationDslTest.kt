@@ -97,6 +97,21 @@ class OperationDslTest {
         assertEquals("application/json", spec.requestBody.content[0].mediaType)
     }
 
+    @Test
+    fun `a requestBody block takes bodies defined elsewhere with content, and in place with json`() {
+        val text = body<String> { mediaType = "text/plain" }
+
+        val spec = operation {
+            requestBody {
+                content(text)
+                json<TestRequestDto>()
+            }
+        }
+
+        assertEquals(listOf("text/plain", "application/json"), spec.requestBody!!.content.map { it.mediaType })
+        assertSame(text, spec.requestBody.content.first())
+    }
+
     // ── response ──────────────────────────────────────────────────────────────
 
     @Test

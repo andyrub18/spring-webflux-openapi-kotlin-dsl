@@ -7,15 +7,15 @@ import org.springframework.http.HttpStatus
 import kotlin.reflect.typeOf
 
 @ApiDsl
-class ResponseDsl internal constructor(
+public class ResponseDsl internal constructor(
     private val statusCodeValue: String
 ) {
-    var description: String? = null
+    public var description: String? = null
 
     private val content = mutableListOf<MediaTypeSpec>()
     private val headerSpecs = mutableListOf<HeaderSpec>()
 
-    fun content(mediaTypeSpec: MediaTypeSpec) {
+    public fun content(mediaTypeSpec: MediaTypeSpec) {
         content += mediaTypeSpec
     }
 
@@ -23,7 +23,7 @@ class ResponseDsl internal constructor(
      * Adds headers, such as ones defined with [responseHeader] to be shared by several responses. A header
      * is unique in a response by name, ignoring case.
      */
-    fun headers(vararg specs: HeaderSpec) {
+    public fun headers(vararg specs: HeaderSpec) {
         specs.forEach { spec ->
             require(headerSpecs.none { it.name.equals(spec.name, ignoreCase = true) }) {
                 "Header \"${spec.name}\" is declared twice in this response"
@@ -33,11 +33,11 @@ class ResponseDsl internal constructor(
     }
 
     /** A header the response sends, whose value has type [T]: required unless [T] is nullable, such as `Int?`. */
-    inline fun <reified T> header(name: String, block: HeaderDsl<T>.() -> Unit = {}) {
+    public inline fun <reified T> header(name: String, block: HeaderDsl<T>.() -> Unit = {}) {
         headers(HeaderDsl<T>(name, typeOf<T>()).apply(block).build())
     }
 
-    fun build(): ResponseSpec =
+    internal fun build(): ResponseSpec =
         ResponseSpec(
             statusCode = statusCodeValue,
             description = description,
@@ -46,7 +46,7 @@ class ResponseDsl internal constructor(
         )
 }
 
-fun response(
+public fun response(
     status: HttpStatus,
     block: ResponseDsl.() -> Unit
 ): ResponseSpec =
@@ -54,7 +54,7 @@ fun response(
         .apply(block)
         .build()
 
-fun response(
+public fun response(
     status: Int,
     block: ResponseDsl.() -> Unit
 ): ResponseSpec =
@@ -62,7 +62,7 @@ fun response(
         .apply(block)
         .build()
 
-fun response(
+public fun response(
     status: HttpStatus,
     mediaTypeSpec: MediaTypeSpec,
     description: String? = null
@@ -74,7 +74,7 @@ fun response(
         }
         .build()
 
-fun response(
+public fun response(
     status: Int,
     mediaTypeSpec: MediaTypeSpec,
     description: String? = null

@@ -1,6 +1,7 @@
 package io.github.andyrub18.openapi.model
 
-data class ResponseSpec(
+@ConsistentCopyVisibility
+public data class ResponseSpec internal constructor(
     val statusCode: String,
     val description: String? = null,
     val content: List<MediaTypeSpec> = emptyList(),

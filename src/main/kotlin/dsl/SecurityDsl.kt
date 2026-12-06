@@ -14,41 +14,41 @@ import io.github.andyrub18.openapi.model.SecuritySchemeSpec
 
 /** Describes a security scheme. */
 @ApiDsl
-open class SecuritySchemeDsl internal constructor() {
-    var description: String? = null
+public open class SecuritySchemeDsl internal constructor() {
+    public var description: String? = null
 }
 
 /** Describes a bearer token scheme. */
 @ApiDsl
-class BearerSchemeDsl internal constructor() : SecuritySchemeDsl() {
+public class BearerSchemeDsl internal constructor() : SecuritySchemeDsl() {
     /** What the token is, such as `JWT`: a hint for clients. */
-    var bearerFormat: String? = null
+    public var bearerFormat: String? = null
 }
 
 /** Describes an OAuth2 scheme: at least one flow, each defined once. */
 @ApiDsl
-class OAuth2SchemeDsl internal constructor() {
-    var description: String? = null
+public class OAuth2SchemeDsl internal constructor() {
+    public var description: String? = null
 
     private val flows = mutableListOf<OAuth2FlowSpec>()
 
     /** The authorization code flow: users sign in at [authorizationUrl], and clients get a token at [tokenUrl]. */
-    fun authorizationCode(authorizationUrl: String, tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
+    public fun authorizationCode(authorizationUrl: String, tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
         flow(OAuth2FlowType.AUTHORIZATION_CODE, authorizationUrl, tokenUrl, block)
     }
 
     /** The client credentials flow: clients get a token at [tokenUrl] with their own credentials. */
-    fun clientCredentials(tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
+    public fun clientCredentials(tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
         flow(OAuth2FlowType.CLIENT_CREDENTIALS, null, tokenUrl, block)
     }
 
     /** The password flow: clients get a token at [tokenUrl] with the user's name and password. */
-    fun password(tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
+    public fun password(tokenUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
         flow(OAuth2FlowType.PASSWORD, null, tokenUrl, block)
     }
 
     /** The implicit flow: users sign in at [authorizationUrl], which returns the token. */
-    fun implicit(authorizationUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
+    public fun implicit(authorizationUrl: String, block: OAuth2FlowDsl.() -> Unit = {}) {
         flow(OAuth2FlowType.IMPLICIT, authorizationUrl, null, block)
     }
 
@@ -72,13 +72,13 @@ class OAuth2SchemeDsl internal constructor() {
 
 /** Describes an OAuth2 flow: its scopes, and where clients refresh a token. */
 @ApiDsl
-class OAuth2FlowDsl internal constructor() {
-    var refreshUrl: String? = null
+public class OAuth2FlowDsl internal constructor() {
+    public var refreshUrl: String? = null
 
     private val scopes = linkedMapOf<String, String>()
 
     /** A scope clients can ask for, which a route can require with `withScopes(...)`. */
-    fun scope(name: String, description: String) {
+    public fun scope(name: String, description: String) {
         require(name !in scopes) { "Scope \"$name\" is defined twice in this flow" }
         scopes[name] = description
     }
@@ -100,19 +100,19 @@ private val OAuth2FlowType.dslName: String
  * A bearer token scheme, such as a JWT in `Authorization: Bearer ...`. [name] is the scheme's key in
  * `components/securitySchemes`, which Swagger UI shows.
  */
-fun bearerScheme(name: String = "bearerAuth", block: BearerSchemeDsl.() -> Unit = {}): HttpSecurityScheme {
+public fun bearerScheme(name: String = "bearerAuth", block: BearerSchemeDsl.() -> Unit = {}): HttpSecurityScheme {
     val dsl = BearerSchemeDsl().apply(block)
     return HttpSecurityScheme(schemeName(name), "bearer", dsl.bearerFormat, dsl.description)
 }
 
 /** HTTP basic authentication, a user name and password in `Authorization: Basic ...`. */
-fun basicScheme(name: String = "basicAuth", block: SecuritySchemeDsl.() -> Unit = {}): HttpSecurityScheme {
+public fun basicScheme(name: String = "basicAuth", block: SecuritySchemeDsl.() -> Unit = {}): HttpSecurityScheme {
     val dsl = SecuritySchemeDsl().apply(block)
     return HttpSecurityScheme(schemeName(name), "basic", description = dsl.description)
 }
 
 /** An API key, sent as the header, query parameter or cookie [parameterName]. */
-fun apiKeyScheme(
+public fun apiKeyScheme(
     location: ApiKeyLocation,
     parameterName: String,
     name: String = "apiKeyAuth",
@@ -124,11 +124,11 @@ fun apiKeyScheme(
 }
 
 /** OAuth2, with at least one flow. Routes require its scopes with `withScopes(...)`. */
-fun oauth2Scheme(name: String = "oauth2", block: OAuth2SchemeDsl.() -> Unit): OAuth2SecurityScheme =
+public fun oauth2Scheme(name: String = "oauth2", block: OAuth2SchemeDsl.() -> Unit): OAuth2SecurityScheme =
     OAuth2SchemeDsl().apply(block).build(schemeName(name))
 
 /** OpenID Connect, whose provider describes itself at [url], its discovery document. */
-fun openIdConnectScheme(
+public fun openIdConnectScheme(
     url: String,
     name: String = "openIdConnect",
     block: SecuritySchemeDsl.() -> Unit = {},

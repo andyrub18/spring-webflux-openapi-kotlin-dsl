@@ -13,7 +13,8 @@ released yet).
 
 ## Working in this repository
 
-- Verify changes with `./gradlew test`. The DSL tests don't exercise the springdoc side: a change there
+- Verify changes with `./gradlew build`, which runs the tests and checks the public API against
+  `api/spring-webflux-openapi-kotlin-dsl.api`. The DSL tests don't exercise the springdoc side: a change there
   is tested only once a test checks the JSON springdoc would serve. If none does, say so instead of
   calling the change tested.
 - Fix a bug by first writing a test that fails because of it: in `OperationDslTest` for what the DSL
@@ -27,7 +28,7 @@ released yet).
 - Make each change on its own branch, with a pull request, as CONTRIBUTING describes. Don't commit to
   `main` directly.
 - Changes to the public API (the names and signatures users write) are the maintainer's decision.
-  Propose them before making them.
+  Propose them before making them; once agreed, `./gradlew updateKotlinAbi` records them in the `.api` file.
 - Don't change `version`, create or push tags, or run any `publish` task other than
   `publishToMavenLocal`. Releases are the maintainer's decision.
 - Never write credentials into the repository, proxy settings included. They live in

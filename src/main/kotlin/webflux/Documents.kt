@@ -22,12 +22,12 @@ import org.springframework.web.reactive.function.server.RouterFunctionDsl
  *
  * @throws IllegalStateException if no route was declared before, or that route is already documented
  */
-fun RouterFunctionDsl.documents(block: OperationDsl.() -> Unit) {
+public fun RouterFunctionDsl.documents(block: OperationDsl.() -> Unit) {
     documents(operation(block))
 }
 
 /** Documents the route declared just before with [spec], which several routes may share. */
-fun RouterFunctionDsl.documents(spec: OperationSpec) {
+public fun RouterFunctionDsl.documents(spec: OperationSpec) {
     withAttributes(documentation(spec))
 }
 
@@ -47,12 +47,12 @@ fun RouterFunctionDsl.documents(spec: OperationSpec) {
  *
  * @throws IllegalStateException if no route was declared before, or that route is already documented
  */
-fun CoRouterFunctionDsl.documents(block: OperationDsl.() -> Unit) {
+public fun CoRouterFunctionDsl.documents(block: OperationDsl.() -> Unit) {
     documents(operation(block))
 }
 
 /** Documents the route declared just before with [spec], which several routes may share. */
-fun CoRouterFunctionDsl.documents(spec: OperationSpec) {
+public fun CoRouterFunctionDsl.documents(spec: OperationSpec) {
     withAttributes(documentation(spec))
 }
 
