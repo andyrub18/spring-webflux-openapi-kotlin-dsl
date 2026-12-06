@@ -1,0 +1,405 @@
+public abstract interface annotation class io/github/andyrub18/openapi/dsl/ApiDsl : java/lang/annotation/Annotation {
+}
+
+public final class io/github/andyrub18/openapi/dsl/BearerSchemeDsl : io/github/andyrub18/openapi/dsl/SecuritySchemeDsl {
+	public final fun getBearerFormat ()Ljava/lang/String;
+	public final fun setBearerFormat (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/DocumentDsl {
+	public final fun security ([Lio/github/andyrub18/openapi/model/SchemeRequirement;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/ExampleBuilder {
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getSummary ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setSummary (Ljava/lang/String;)V
+	public final fun setValue (Ljava/lang/Object;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/HeaderDsl {
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KType;)V
+	public final fun build ()Lio/github/andyrub18/openapi/model/HeaderSpec;
+	public final fun getDeprecated ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExample ()Ljava/lang/Object;
+	public final fun setDeprecated (Z)V
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setExample (Ljava/lang/Object;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/MediaTypeBuilder {
+	public fun <init> (Lkotlin/reflect/KType;)V
+	public final fun build ()Lio/github/andyrub18/openapi/model/MediaTypeSpec;
+	public final fun example (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun setMediaType (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/OAuth2FlowDsl {
+	public final fun getRefreshUrl ()Ljava/lang/String;
+	public final fun scope (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun setRefreshUrl (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/OAuth2SchemeDsl {
+	public final fun authorizationCode (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun authorizationCode$default (Lio/github/andyrub18/openapi/dsl/OAuth2SchemeDsl;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun clientCredentials (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun clientCredentials$default (Lio/github/andyrub18/openapi/dsl/OAuth2SchemeDsl;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun implicit (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun implicit$default (Lio/github/andyrub18/openapi/dsl/OAuth2SchemeDsl;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun password (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun password$default (Lio/github/andyrub18/openapi/dsl/OAuth2SchemeDsl;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun setDescription (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/OperationDsl {
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getOperationId ()Ljava/lang/String;
+	public final fun getSummary ()Ljava/lang/String;
+	public final fun getTags ()Ljava/util/List;
+	public final fun noSecurity ()V
+	public final fun parameters ([Lio/github/andyrub18/openapi/model/ParameterSpec;)V
+	public final fun requestBody (Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;Z)V
+	public final fun requestBody (Lio/github/andyrub18/openapi/model/RequestBodySpec;)V
+	public final fun requestBody (Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun requestBody$default (Lio/github/andyrub18/openapi/dsl/OperationDsl;Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;ZILjava/lang/Object;)V
+	public final fun response (ILio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;)V
+	public final fun response (ILkotlin/jvm/functions/Function1;)V
+	public final fun response (Lio/github/andyrub18/openapi/model/ResponseSpec;)V
+	public final fun response (Lorg/springframework/http/HttpStatus;Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;)V
+	public final fun response (Lorg/springframework/http/HttpStatus;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun response$default (Lio/github/andyrub18/openapi/dsl/OperationDsl;ILio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun response$default (Lio/github/andyrub18/openapi/dsl/OperationDsl;Lorg/springframework/http/HttpStatus;Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun security ([Lio/github/andyrub18/openapi/model/SchemeRequirement;)V
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setOperationId (Ljava/lang/String;)V
+	public final fun setSummary (Ljava/lang/String;)V
+	public final fun setTags (Ljava/util/List;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/OperationDslKt {
+	public static final fun operation (Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/OperationSpec;
+}
+
+public final class io/github/andyrub18/openapi/dsl/ParameterDsl {
+	public fun <init> (Ljava/lang/String;Lio/github/andyrub18/openapi/model/ParameterLocation;Lkotlin/reflect/KType;)V
+	public final fun build ()Lio/github/andyrub18/openapi/model/ParameterSpec;
+	public final fun getDeprecated ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExample ()Ljava/lang/Object;
+	public final fun setDeprecated (Z)V
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setExample (Ljava/lang/Object;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/RequestBodyDsl {
+	public final fun content (Lio/github/andyrub18/openapi/model/MediaTypeSpec;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setRequired (Z)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/ResponseDsl {
+	public final fun content (Lio/github/andyrub18/openapi/model/MediaTypeSpec;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun headers ([Lio/github/andyrub18/openapi/model/HeaderSpec;)V
+	public final fun setDescription (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/dsl/ResponseDslKt {
+	public static final fun response (ILio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+	public static final fun response (ILkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+	public static final fun response (Lorg/springframework/http/HttpStatus;Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+	public static final fun response (Lorg/springframework/http/HttpStatus;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+	public static synthetic fun response$default (ILio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+	public static synthetic fun response$default (Lorg/springframework/http/HttpStatus;Lio/github/andyrub18/openapi/model/MediaTypeSpec;Ljava/lang/String;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/ResponseSpec;
+}
+
+public final class io/github/andyrub18/openapi/dsl/SecurityDslKt {
+	public static final fun apiKeyScheme (Lio/github/andyrub18/openapi/model/ApiKeyLocation;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/ApiKeySecurityScheme;
+	public static synthetic fun apiKeyScheme$default (Lio/github/andyrub18/openapi/model/ApiKeyLocation;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/ApiKeySecurityScheme;
+	public static final fun basicScheme (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/HttpSecurityScheme;
+	public static synthetic fun basicScheme$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/HttpSecurityScheme;
+	public static final fun bearerScheme (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/HttpSecurityScheme;
+	public static synthetic fun bearerScheme$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/HttpSecurityScheme;
+	public static final fun oauth2Scheme (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/OAuth2SecurityScheme;
+	public static synthetic fun oauth2Scheme$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/OAuth2SecurityScheme;
+	public static final fun openIdConnectScheme (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/model/OpenIdConnectSecurityScheme;
+	public static synthetic fun openIdConnectScheme$default (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/model/OpenIdConnectSecurityScheme;
+}
+
+public class io/github/andyrub18/openapi/dsl/SecuritySchemeDsl {
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun setDescription (Ljava/lang/String;)V
+}
+
+public final class io/github/andyrub18/openapi/model/ApiKeyLocation : java/lang/Enum {
+	public static final field COOKIE Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public static final field HEADER Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public static final field QUERY Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public static fun values ()[Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+}
+
+public final class io/github/andyrub18/openapi/model/ApiKeySecurityScheme : io/github/andyrub18/openapi/model/SecuritySchemeSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getLocation ()Lio/github/andyrub18/openapi/model/ApiKeyLocation;
+	public fun getName ()Ljava/lang/String;
+	public final fun getParameterName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/DocumentSpec {
+	public final fun component1 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSecurity ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/ExampleSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSummary ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/HeaderSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlin/reflect/KType;
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/Object;
+	public final fun component6 ()Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeprecated ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExample ()Ljava/lang/Object;
+	public final fun getKotlinType ()Lkotlin/reflect/KType;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/HttpSecurityScheme : io/github/andyrub18/openapi/model/SecuritySchemeSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBearerFormat ()Ljava/lang/String;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/MediaTypeSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlin/reflect/KType;
+	public final fun component3 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExamples ()Ljava/util/List;
+	public final fun getKotlinType ()Lkotlin/reflect/KType;
+	public final fun getMediaType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/OAuth2FlowSpec {
+	public final fun component1 ()Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/Map;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthorizationUrl ()Ljava/lang/String;
+	public final fun getRefreshUrl ()Ljava/lang/String;
+	public final fun getScopes ()Ljava/util/Map;
+	public final fun getTokenUrl ()Ljava/lang/String;
+	public final fun getType ()Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/OAuth2FlowType : java/lang/Enum {
+	public static final field AUTHORIZATION_CODE Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public static final field CLIENT_CREDENTIALS Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public static final field IMPLICIT Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public static final field PASSWORD Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+	public static fun values ()[Lio/github/andyrub18/openapi/model/OAuth2FlowType;
+}
+
+public final class io/github/andyrub18/openapi/model/OAuth2SecurityScheme : io/github/andyrub18/openapi/model/SecuritySchemeSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getFlows ()Ljava/util/List;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withScopes ([Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ScopedScheme;
+}
+
+public final class io/github/andyrub18/openapi/model/OpenIdConnectSecurityScheme : io/github/andyrub18/openapi/model/SecuritySchemeSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withScopes ([Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ScopedScheme;
+}
+
+public final class io/github/andyrub18/openapi/model/OperationSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Lio/github/andyrub18/openapi/model/RequestBodySpec;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getOperationId ()Ljava/lang/String;
+	public final fun getParameters ()Ljava/util/List;
+	public final fun getRequestBody ()Lio/github/andyrub18/openapi/model/RequestBodySpec;
+	public final fun getResponses ()Ljava/util/List;
+	public final fun getSecurity ()Ljava/util/List;
+	public final fun getSummary ()Ljava/lang/String;
+	public final fun getTags ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/ParameterLocation : java/lang/Enum {
+	public static final field COOKIE Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public static final field HEADER Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public static final field PATH Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public static final field QUERY Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public static fun values ()[Lio/github/andyrub18/openapi/model/ParameterLocation;
+}
+
+public final class io/github/andyrub18/openapi/model/ParameterSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public final fun component3 ()Lkotlin/reflect/KType;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Object;
+	public final fun component7 ()Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeprecated ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExample ()Ljava/lang/Object;
+	public final fun getKotlinType ()Lkotlin/reflect/KType;
+	public final fun getLocation ()Lio/github/andyrub18/openapi/model/ParameterLocation;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/RequestBodySpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/ResponseSpec {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatusCode ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/andyrub18/openapi/model/SchemeRequirement {
+}
+
+public final class io/github/andyrub18/openapi/model/ScopedScheme : io/github/andyrub18/openapi/model/SchemeRequirement {
+	public final fun component1 ()Lio/github/andyrub18/openapi/model/SecuritySchemeSpec;
+	public final fun component2 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScheme ()Lio/github/andyrub18/openapi/model/SecuritySchemeSpec;
+	public final fun getScopes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/model/SecurityRequirementSpec {
+	public final fun component1 ()Ljava/util/Map;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSchemes ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/github/andyrub18/openapi/model/SecuritySchemeSpec : io/github/andyrub18/openapi/model/SchemeRequirement {
+	public abstract fun getDescription ()Ljava/lang/String;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class io/github/andyrub18/openapi/springdoc/OpenApiBridge : org/springdoc/core/customizers/OpenApiCustomizer, org/springframework/beans/factory/SmartInitializingSingleton, org/springframework/context/ApplicationContextAware {
+	public fun afterSingletonsInstantiated ()V
+	public fun customise (Lio/swagger/v3/oas/models/OpenAPI;)V
+	public fun setApplicationContext (Lorg/springframework/context/ApplicationContext;)V
+}
+
+public final class io/github/andyrub18/openapi/springdoc/OpenApiFactory {
+	public static final field INSTANCE Lio/github/andyrub18/openapi/springdoc/OpenApiFactory;
+	public final fun bridge (Ltools/jackson/databind/ObjectMapper;Lkotlin/jvm/functions/Function1;)Lio/github/andyrub18/openapi/springdoc/OpenApiBridge;
+	public static synthetic fun bridge$default (Lio/github/andyrub18/openapi/springdoc/OpenApiFactory;Ltools/jackson/databind/ObjectMapper;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/andyrub18/openapi/springdoc/OpenApiBridge;
+}
+
+public final class io/github/andyrub18/openapi/webflux/DocumentsKt {
+	public static final fun documents (Lorg/springframework/web/reactive/function/server/CoRouterFunctionDsl;Lio/github/andyrub18/openapi/model/OperationSpec;)V
+	public static final fun documents (Lorg/springframework/web/reactive/function/server/CoRouterFunctionDsl;Lkotlin/jvm/functions/Function1;)V
+	public static final fun documents (Lorg/springframework/web/reactive/function/server/RouterFunctionDsl;Lio/github/andyrub18/openapi/model/OperationSpec;)V
+	public static final fun documents (Lorg/springframework/web/reactive/function/server/RouterFunctionDsl;Lkotlin/jvm/functions/Function1;)V
+}
+

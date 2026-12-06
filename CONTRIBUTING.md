@@ -17,7 +17,8 @@ on, and how changes are made. For what the library does and how to use it, see t
 | --- | --- |
 | `./gradlew test` | Run all tests |
 | `./gradlew test --tests 'io.github.andyrub18.openapi.dsl.OperationDslTest'` | Run one test class |
-| `./gradlew build` | Compile, test and package |
+| `./gradlew build` | Compile, test, check the public API against `api/` and package |
+| `./gradlew updateKotlinAbi` | Record the public API in `api/spring-webflux-openapi-kotlin-dsl.api` after changing it |
 | `./gradlew publishToMavenLocal` | Install into `~/.m2` to try the library from another project |
 
 ## Layout
@@ -41,6 +42,7 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/springdoc/SecurityBridge.kt` | Converts security schemes and requirements into swagger-core's `SecurityScheme` and `SecurityRequirement`, adding the schemes in use to `components/securitySchemes` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document |
 | `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
+| `api/spring-webflux-openapi-kotlin-dsl.api` | The public API as the JVM sees it, which `./gradlew check` compares with the code |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/webflux/DocumentedRoutesTest.kt` | Which routes are read from a router, under which method and path, and how a misplaced `documents { }` fails; no Spring context needed |
 | `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
@@ -160,7 +162,9 @@ as the Kotlin coding conventions recommend.
   `internal`: builders' constructors and `build()`, `OpenApiBridge`'s constructors, the classes behind it,
   and the specs' constructors and `copy()` (`@ConsistentCopyVisibility`). So the DSL is the only way to make
   a spec, its checks always apply, and a spec can gain a property without breaking compiled code. What a
-  public `inline` function calls is `@PublishedApi internal`.
+  public `inline` function calls is `@PublishedApi internal`. `api/spring-webflux-openapi-kotlin-dsl.api`
+  records the public API: after changing it, run `./gradlew updateKotlinAbi` and commit the file, so the
+  change shows in the pull request. Until then `check`, and so `build`, fails.
 - **Functions that capture a body's, parameter's or header's type stay `inline` with a `reified` type
   parameter**, so that `typeOf<T>()` keeps generic arguments: `List<Order>`, not just `List`.
 
