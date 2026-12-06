@@ -16,6 +16,8 @@ import io.swagger.v3.oas.models.Paths
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import org.springdoc.core.customizers.OpenApiCustomizer
+import org.springdoc.core.models.GroupedOpenApi
+import org.springdoc.core.properties.SpringDocConfigProperties
 import org.springframework.beans.factory.SmartInitializingSingleton
 import org.springframework.context.ApplicationContext
 import org.springframework.context.ApplicationContextAware
@@ -35,6 +37,10 @@ import tools.jackson.databind.ObjectMapper
  * values are written as JSON by [objectMapper], the application's mapper. The security requirements of
  * [document] are added to the document's top-level `security`.
  *
+ * Each document lists the routes springdoc's criteria select: the `springdoc.*` properties that select paths
+ * and packages, and for a `GroupedOpenApi` group, the group's own. springdoc runs this customizer for the
+ * default document only; the auto-configuration adds one for each group to the group's customizers.
+ *
  * Once the application's beans are created, it checks that each `documents { }` follows a route that can be
  * documented, so that a misplaced one fails the application's startup, and that no two different security
  * schemes have the same name.
@@ -49,29 +55,50 @@ public class OpenApiBridge internal constructor(
 ) : OpenApiCustomizer, ApplicationContextAware, SmartInitializingSingleton, ModelConverter {
 
     private val bridge = RouterOperationBridge(objectMapper)
-    private var routerFunctions: () -> List<RouterFunction<*>> = { emptyList() }
+    private var routerBeans: () -> List<RouterBean> = { emptyList() }
+    private var springDocProperties: () -> SpringDocConfigProperties? = { null }
 
-    /** A bridge that documents [routerFunctions] instead of the application's router beans. */
+    /**
+     * A bridge that documents [routerFunctions] instead of the application's router beans, each declared in the
+     * package [packageOf] gives, and selects them with [springDocProperties] instead of the application's.
+     */
     internal constructor(
         objectMapper: ObjectMapper,
         routerFunctions: List<RouterFunction<*>>,
         document: DocumentSpec = DocumentSpec(),
+        springDocProperties: SpringDocConfigProperties? = null,
+        packageOf: (RouterFunction<*>) -> String? = { null },
     ) : this(objectMapper, document) {
-        this.routerFunctions = { routerFunctions }
+        routerBeans = { routerFunctions.map { RouterBean(it, packageOf(it)) } }
+        this.springDocProperties = { springDocProperties }
     }
 
     override fun setApplicationContext(applicationContext: ApplicationContext) {
-        // In the order Spring matches them
-        routerFunctions = { applicationContext.getBeanProvider(RouterFunction::class.java).orderedStream().toList() }
+        routerBeans = { applicationContext.routerBeans() }
+        springDocProperties = { applicationContext.getBeanProvider(SpringDocConfigProperties::class.java).ifAvailable }
     }
 
     override fun afterSingletonsInstantiated() {
-        val routes = routes()
+        val routes = routerBeans().flatMap { it.routerFunction.documentedRoutes() }
         routes.forEach { operationMethod(it) }
         checkSchemeNames(document.security + routes.flatMap { it.spec.security.orEmpty() })
     }
 
+    /** Writes the documented routes into springdoc's default document. */
     override fun customise(openApi: OpenAPI) {
+        customise(openApi, RouteSelection.of(springDocProperties()))
+    }
+
+    /**
+     * The customizer of [group]'s document, which writes into it the documented routes the group selects:
+     * springdoc runs a group's own customizers there, and the global ones, which aren't told which group's
+     * document they customize.
+     */
+    internal fun groupCustomizer(group: GroupedOpenApi): OpenApiCustomizer = OpenApiCustomizer { openApi ->
+        customise(openApi, RouteSelection.of(springDocProperties(), group))
+    }
+
+    private fun customise(openApi: OpenAPI, selection: RouteSelection) {
         // Added to, not replacing, what the application or springdoc's properties set: springdoc runs
         // customizers in no set order
         val existing = openApi.security.orEmpty()
@@ -79,8 +106,7 @@ public class OpenApiBridge internal constructor(
         if (added.isNotEmpty()) openApi.security = (existing + added).toMutableList()
 
         val paths = openApi.paths ?: Paths().also { openApi.paths = it }
-        routes().forEach { route ->
-            val path = MappingUtils.openApiPath(route.path)
+        routes(selection).forEach { (route, path) ->
             val pathItem = paths[path] ?: PathItem().also { paths.addPathItem(path, it) }
             val method = operationMethod(route)
             val operation = pathItem.readOperationsMap()[method]
@@ -105,7 +131,13 @@ public class OpenApiBridge internal constructor(
         chain: Iterator<ModelConverter>,
     ): Schema<*>? = KotlinIntegerSchemas.resolve(type, context, chain)
 
-    private fun routes(): List<DocumentedRoute> = routerFunctions().flatMap { it.documentedRoutes() }
+    /** The documented routes [selection] includes, each with the OpenAPI path it's listed under. */
+    private fun routes(selection: RouteSelection): List<Pair<DocumentedRoute, String>> =
+        routerBeans().flatMap { bean ->
+            bean.routerFunction.documentedRoutes()
+                .map { it to MappingUtils.openApiPath(it.path) }
+                .filter { (_, path) -> selection.includes(path, bean.packageName) }
+        }
 
     /** Fails if two different schemes have the same name, since `components/securitySchemes` can hold one. */
     private fun checkSchemeNames(requirements: List<SecurityRequirementSpec>) {

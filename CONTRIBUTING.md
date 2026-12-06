@@ -37,20 +37,24 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `HeaderSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
 | `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
-| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, registered by `OpenApiDslAutoConfiguration` unless the application declares its own: reads the application's router beans and writes each documented route into `paths`, on top of any operation springdoc already has for it, and adds the document's default security; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name. Also a swagger-core `ModelConverter`, which springdoc registers, that hands each type to `KotlinIntegerSchemas` |
+| `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, registered by `OpenApiDslAutoConfiguration` unless the application declares its own: reads the application's router beans and writes each documented route the document selects into `paths`, on top of any operation springdoc already has for it, and adds the document's default security, in the default document and, through a customizer of its own for each, in the documents of `GroupedOpenApi` groups; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name. Also a swagger-core `ModelConverter`, which springdoc registers, that hands each type to `KotlinIntegerSchemas` |
+| `src/main/kotlin/springdoc/RouteSelection.kt` | Which documented routes a document lists: springdoc's path and package criteria, from the application's `springdoc.*` properties and a group's own, each property that is set replacing the group's, as in springdoc |
+| `src/main/kotlin/springdoc/RouterBeans.kt` | Reads the application's router beans in the order Spring matches them, each with the package of the class that declares it, from its bean definition |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `Header`, `MediaType`), with the schemas of bodies, parameters and headers resolved by springdoc and examples added to `components/examples` |
 | `src/main/kotlin/springdoc/KotlinIntegerSchemas.kt` | Documents Kotlin's unsigned integers and `Byte` as integers in their own range, rather than as the JVM types they compile to: a model converter step that corrects a Kotlin class's properties and an unsigned type itself, and the correction `RouterOperationBridge` applies to the types the DSL declares |
 | `src/main/kotlin/springdoc/SecurityBridge.kt` | Converts security schemes and requirements into swagger-core's `SecurityScheme` and `SecurityRequirement`, adding the schemes in use to `components/securitySchemes` |
 | `src/main/kotlin/springdoc/OpenApiFactory.kt` | Creates `OpenApiBridge`, with what its block sets for the whole document, for the auto-configuration and for applications that declare their own |
-| `src/main/kotlin/autoconfigure/OpenApiDslAutoConfiguration.kt` | Spring Boot auto-configuration, listed in `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`: registers `OpenApiBridge` with the application's `JsonMapper`, in a reactive web application with springdoc on, unless the application declares one |
+| `src/main/kotlin/autoconfigure/OpenApiDslAutoConfiguration.kt` | Spring Boot auto-configuration, listed in `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`: registers `OpenApiBridge` with the application's `JsonMapper`, in a reactive web application with springdoc on, unless the application declares one, and `GroupedOpenApiCustomizers` |
+| `src/main/kotlin/autoconfigure/GroupedOpenApiCustomizers.kt` | A `BeanPostProcessor` that adds a customizer from each bridge to each `GroupedOpenApi` group, just before springdoc's `MultipleOpenApiResource` builds the groups' documents from their customizers |
 | `src/main/kotlin/internal/MappingUtils.kt` | Builds `$ref` strings to examples, turns Spring path patterns (`{id:\d+}`) into OpenAPI path templates (`{id}`), and lists a pattern's variables |
 | `api/spring-webflux-openapi-kotlin-dsl.api` | The public API as the JVM sees it, which `./gradlew check` compares with the code |
 | `src/test/kotlin/dsl/OperationDslTest.kt` | What each DSL function produces; no Spring needed |
 | `src/test/kotlin/webflux/DocumentedRoutesTest.kt` | Which routes are read from a router, under which method and path, and how a misplaced `documents { }` fails; no Spring context needed |
 | `src/test/kotlin/springdoc/OpenApiBridgeTest.kt` | What `OpenApiBridge` writes into an `OpenAPI` object; no Spring needed |
 | `src/test/kotlin/springdoc/OpenApiJson.kt` | Helpers for reading a document's JSON: a body's schema, what a `$ref` points to, `$ref`s that point nowhere, path variables without a path parameter, and comparing JSON whatever the order of its fields |
-| `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves; starts others without a bridge of their own for the auto-configuration |
+| `src/test/kotlin/springdoc/OpenApiIntegrationTest.kt` | Starts an application wired as the README says, on Netty, and reads the `/v3/api-docs` springdoc serves; starts others without a bridge of their own for the auto-configuration, and one with groups, whose documents it reads at `/v3/api-docs/{group}` |
 | `src/test/kotlin/fixtures/TestDtos.kt` | Request and response classes the tests use |
+| `src/test/kotlin/fixtures/orders/`, `src/test/kotlin/fixtures/billing/` | Router configurations in packages of their own, for the groups that select routes by package |
 | `src/test/kotlin/KotlinCompatibilityTest.kt` | That applications on Kotlin 2.2 can compile against the library: the metadata version of its classes, and the standard library the tests run on |
 
 `RouterOperationBidgeTest` and `scalarIntegrationTest` are empty placeholders.
@@ -70,16 +74,22 @@ as the Kotlin coding conventions recommend.
    `SmartInitializingSingleton`, reads
    the routes, so that a `documents { }` that follows something other than a route, or declares a path
    parameter its route's path doesn't have, fails the startup, as do two different security schemes with
-   the same name.
+   the same name. If the application has `GroupedOpenApi` groups, the auto-configuration's
+   `GroupedOpenApiCustomizers` adds to each group a customizer from each bridge, just before springdoc's
+   `MultipleOpenApiResource` builds the groups' documents from their customizers.
 3. springdoc builds the document when `/v3/api-docs` is first requested, then caches it. It lists no
    functional route of ours itself; at the end it runs the `OpenApiCustomizer` beans, among them this
-   library's `OpenApiBridge`. It adds the document's default security to the top-level `security`, after
-   any requirement already there, then walks the application's `RouterFunction` beans with Spring's
-   `RouterFunctions.Visitor`, as springdoc does for the functional routes it lists. Spring calls
-   `attributes(...)` just before the route or nest they belong to, so each spec is matched to its route,
-   whose method and path come from its `RequestPredicate` and those of its nests. Each documented route is
-   written into `paths`, its Spring path pattern converted into an OpenAPI path template. If springdoc
-   already has an operation for that method and path, the spec is applied on top of it.
+   library's `OpenApiBridge`. A group's document, at `/v3/api-docs/{group}`, is built the same way, and
+   runs the group's customizers, among them the bridge's for that group. The bridge adds the document's
+   default security to the top-level `security`, after any requirement already there, then walks the
+   application's `RouterFunction` beans with Spring's `RouterFunctions.Visitor`, as springdoc does for the
+   functional routes it lists. Spring calls `attributes(...)` just before the route or nest they belong to,
+   so each spec is matched to its route, whose method and path come from its `RequestPredicate` and those
+   of its nests. Its Spring path pattern is converted into an OpenAPI path template, and the route is kept
+   if the document's criteria select it: those of the application's `springdoc.*` properties and, in a
+   group's document, the group's own, which select by path and by the package of the class that declares
+   the router bean. Each route kept is written into `paths`. If springdoc already has an operation for that
+   method and path, the spec is applied on top of it.
    `RouterOperationBridge` turns the spec into an `Operation`:
    - Each body's schema comes from springdoc's `SpringDocAnnotationsUtils.extractSchema`, which also adds
      to `components` the schemas it refers to.
@@ -107,9 +117,11 @@ as the Kotlin coding conventions recommend.
 ## Rules the code relies on
 
 - **Spring, Spring Boot, springdoc and Jackson 3 are provided by the application.** `spring-webflux`,
-  `spring-boot-autoconfigure`, `springdoc-openapi-starter-common` and `jackson-databind` (Jackson 3) are
-  `compileOnly`, at the versions Spring Boot 4.0.1 uses. Don't make them `implementation` or `api`, and
-  don't depend on a springdoc UI starter outside the tests. The library doesn't bring Jackson's Kotlin
+  `spring-boot-autoconfigure`, `springdoc-openapi-starter-common`, `springdoc-openapi-starter-webflux-api`
+  and `jackson-databind` (Jackson 3) are `compileOnly`, at the versions Spring Boot 4.0.1 uses. Don't make
+  them `implementation` or `api`, and don't depend on a springdoc UI starter outside the tests. Only
+  `GroupedOpenApiCustomizers` uses the WebFlux module's classes, and the auto-configuration registers it
+  only when they're on the classpath (`@ConditionalOnClass` by name). The library doesn't bring Jackson's Kotlin
   modules either: Spring Boot adds the modules on the classpath to the application's mapper, so a
   dependency of the library would change how the application reads and writes its own JSON.
 - **Routes reach the document through `OpenApiCustomizer`s.** springdoc lists a functional route only
@@ -117,7 +129,24 @@ as the Kotlin coding conventions recommend.
   operation attribute, and calls a `RouterOperationCustomizer` only for routes with a handler bean and
   method, so neither reaches routes documented with this DSL. springdoc runs `OpenApiCustomizer`s after it
   has built its paths and removed broken `$ref`s, and caches the result, so what they add is served as it
-  is. A plain `OpenApiCustomizer` bean runs for the default document only, not for `GroupedOpenApi` groups.
+  is. A plain `OpenApiCustomizer` bean runs for the default document only.
+- **Each group gets a customizer of its own, added before springdoc copies them.** A `GroupedOpenApi`
+  group's document runs the group's customizers and the `GlobalOpenApiCustomizer`s, which aren't told
+  which group they're building, so the bridge gives each group its own. springdoc's
+  `MultipleOpenApiResource.afterPropertiesSet` builds each group's document resource from the group's
+  customizers as they are then, and `GroupedOpenApi.addAllOpenApiCustomizer` replaces the group's set rather
+  than adding to it, so a customizer added later is ignored: `GroupedOpenApiCustomizers` adds them in that
+  bean's `postProcessBeforeInitialization`. It reads the groups from the bean factory rather than
+  post-processing `GroupedOpenApi` beans, since springdoc registers the groups of `springdoc.group-configs`
+  as singletons already created, which no post-processor sees. As a post-processor, its bean method is
+  static, in the auto-configuration's companion object.
+- **Documents select routes as springdoc selects controllers.** Paths are matched with `AntPathMatcher`
+  against the OpenAPI path template, as springdoc matches a controller's after `PathUtils.parsePath`, and
+  packages against the package of the class that declares the router bean, as springdoc matches a
+  controller's class (`AbstractOpenApiResource.isPathToMatch` and `isPackageToScan`). For each criterion,
+  the application's `springdoc.*` property, when set, replaces the group's, as there. springdoc also matches
+  what a route produces and consumes and the headers it requires, which a documented route doesn't give,
+  so a document that sets one of those criteria lists no documented route; the README's Status says so.
 - **No global state.** A route's description lives on the route, as a Spring route attribute, and
   `OpenApiBridge` reads the routes from the application's router beans. So each application's document
   lists the routes it serves, and nothing needs clearing between applications or tests. Don't add
@@ -221,7 +250,9 @@ as the Kotlin coding conventions recommend.
   `OpenApiIntegrationTest`, which reads the document a running application serves. It starts one
   application for the whole class, so add routes to its `DocumentedApp`. A case that needs another
   application, such as one that must fail to start or one without a bridge of its own, starts its own and
-  closes it.
+  closes it. Read an application's documents while nothing else has closed, as `@BeforeAll` does for
+  `DocumentedApp` and the groups of `GroupedApp`: closing an application stops the Reactor Netty threads
+  that all the servers in the JVM share, so one started earlier stops answering.
 - A bug fix comes with a test that fails without the fix.
 
 ## Making changes

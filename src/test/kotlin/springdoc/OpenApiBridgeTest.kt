@@ -44,11 +44,13 @@ import io.swagger.v3.oas.models.security.SecurityScheme
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springdoc.core.converters.KotlinInlineClassUnwrappingConverter
+import org.springdoc.core.models.GroupedOpenApi
 import org.springdoc.core.properties.SpringDocConfigProperties
 import org.springdoc.core.providers.ObjectMapperProvider
 import org.springdoc.core.utils.SpringDocAnnotationsUtils
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.server.RouterFunction
 import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.router
@@ -85,18 +87,29 @@ class OpenApiBridgeTest {
     /** The application's router beans, which [customise] gives the bridge. */
     private val routers = mutableListOf<RouterFunction<*>>()
 
-    /** Adds a router with one route, [method] [path], documented with [block]. */
-    private fun documented(method: HttpMethod, path: String, block: OperationDsl.() -> Unit) {
-        routers += router {
+    /** The package of the class that declares each of [routers], where known. */
+    private val packages = mutableMapOf<RouterFunction<*>, String>()
+
+    /** Adds a router with one route, [method] [path], documented with [block], declared in [packageName]. */
+    private fun documented(
+        method: HttpMethod,
+        path: String,
+        packageName: String? = null,
+        block: OperationDsl.() -> Unit = {},
+    ) {
+        val routerFunction = router {
             (method(method) and path(path)) { ServerResponse.ok().build() }
             documents(block)
         }
+        routers += routerFunction
+        packageName?.let { packages[routerFunction] = it }
     }
 
     /**
      * Runs the library's customizer on [openApi], as springdoc does, given the application's [routers],
-     * [mapper] and what applies to the whole [document], and returns the JSON swagger-core writes, with the
-     * mapper springdoc uses for the document's OpenAPI version.
+     * [mapper], what applies to the whole [document] and its springdoc [properties], and returns the JSON
+     * swagger-core writes, with the mapper springdoc uses for the document's OpenAPI version. With a [group],
+     * [openApi] is the group's document, and the customizer the one the auto-configuration adds to the group.
      *
      * As in an application, the bridge is also one of swagger-core's model converters, behind springdoc's
      * Kotlin converter: springdoc adds the application's `ModelConverter` beans, the bridge among them, before
@@ -106,14 +119,16 @@ class OpenApiBridgeTest {
         openApi: OpenAPI = OpenAPI(),
         mapper: ObjectMapper = jacksonObjectMapper(),
         document: DocumentSpec = DocumentSpec(),
+        properties: SpringDocConfigProperties = SpringDocConfigProperties(),
+        group: GroupedOpenApi? = null,
     ): JsonNode {
-        val bridge = OpenApiBridge(mapper, routers, document)
+        val bridge = OpenApiBridge(mapper, routers, document, properties) { packages[it] }
         val converters = ModelConverters.getInstance(openApi.specVersion == SpecVersion.V31)
         val kotlinConverter = KotlinInlineClassUnwrappingConverter(ObjectMapperProvider(SpringDocConfigProperties()))
         val added = listOf(bridge, kotlinConverter)
         added.forEach(converters::addConverter)
         try {
-            bridge.customise(openApi)
+            if (group == null) bridge.customise(openApi) else bridge.groupCustomizer(group).customise(openApi)
         } finally {
             added.forEach(converters::removeConverter)
         }
@@ -1083,5 +1098,101 @@ class OpenApiBridgeTest {
 
         OpenApiBridge(jacksonObjectMapper(), routers, document { security(bearerScheme()) })
             .afterSingletonsInstantiated()
+    }
+
+    // ── springdoc's groups and properties ────────────────────────────────────
+
+    private fun group(block: GroupedOpenApi.Builder.() -> GroupedOpenApi.Builder): GroupedOpenApi =
+        GroupedOpenApi.builder().group("test").block().build()
+
+    private fun JsonNode.paths(): Set<String> = path("paths").names().toSet()
+
+    @Test
+    fun `a group lists the documented routes whose path it matches, but not those it excludes`() {
+        documented(HttpMethod.GET, "/orders")
+        documented(HttpMethod.GET, "/orders/{id:\\d+}")
+        documented(HttpMethod.GET, "/orders/archive")
+        documented(HttpMethod.GET, "/invoices")
+
+        val document = customise(group = group { pathsToMatch("/orders/**").pathsToExclude("/orders/archive") })
+
+        assertEquals(setOf("/orders", "/orders/{id}"), document.paths())
+    }
+
+    @Test
+    fun `a group lists the routes of the router beans declared in the packages it selects, subpackages included`() {
+        documented(HttpMethod.GET, "/orders", "com.example.orders")
+        documented(HttpMethod.GET, "/orders/admin", "com.example.orders.admin")
+        documented(HttpMethod.GET, "/orders/archive", "com.example.ordersarchive")
+        documented(HttpMethod.GET, "/invoices", "com.example.billing")
+
+        assertEquals(
+            setOf("/orders", "/orders/admin"),
+            customise(group = group { packagesToScan("com.example.orders") }).paths(),
+        )
+        assertEquals(
+            setOf("/orders/archive", "/invoices"),
+            customise(group = group { packagesToExclude("com.example.orders") }).paths(),
+        )
+    }
+
+    @Test
+    fun `the routes of a router bean in no known package are listed whatever packages a group selects`() {
+        documented(HttpMethod.GET, "/orders")
+
+        val document = customise(group = group { packagesToScan("com.example.billing") })
+
+        assertEquals(setOf("/orders"), document.paths())
+    }
+
+    @Test
+    fun `a group selecting by media type or header lists no documented route`() {
+        documented(HttpMethod.GET, "/orders")
+        val json = MediaType.APPLICATION_JSON_VALUE
+
+        val groups = listOf(
+            group { producesToMatch(json) },
+            group { consumesToMatch(json) },
+            group { headersToMatch("X-Version") },
+        )
+
+        groups.forEach { assertEquals(emptySet(), customise(group = it).paths()) }
+    }
+
+    @Test
+    fun `the application's springdoc properties replace a group's own, as in springdoc`() {
+        documented(HttpMethod.GET, "/orders")
+        documented(HttpMethod.GET, "/invoices")
+        val properties = SpringDocConfigProperties().apply { pathsToMatch = listOf("/invoices/**") }
+
+        val document = customise(properties = properties, group = group { pathsToMatch("/orders/**") })
+
+        assertEquals(setOf("/invoices"), document.paths())
+    }
+
+    @Test
+    fun `the default document lists the documented routes the application's springdoc properties select`() {
+        documented(HttpMethod.GET, "/orders", "com.example.orders")
+        documented(HttpMethod.GET, "/internal/metrics", "com.example.orders")
+        documented(HttpMethod.GET, "/invoices", "com.example.billing")
+        val properties = SpringDocConfigProperties().apply {
+            pathsToExclude = listOf("/internal/**")
+            packagesToScan = listOf("com.example.orders")
+        }
+
+        assertEquals(setOf("/orders"), customise(properties = properties).paths())
+    }
+
+    @Test
+    fun `a group's document has the default security, and the schemes it uses`() {
+        documented(HttpMethod.GET, "/orders")
+
+        val document = customise(
+            document = document { security(bearerScheme()) },
+            group = group { pathsToMatch("/orders/**") },
+        )
+
+        assertEquals("""[{"bearerAuth":[]}]""", document.path("security").toString())
+        assertEquals(listOf("bearerAuth"), document.path("components").path("securitySchemes").names())
     }
 }
