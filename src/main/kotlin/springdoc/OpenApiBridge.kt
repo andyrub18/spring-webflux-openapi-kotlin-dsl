@@ -135,8 +135,8 @@ public class OpenApiBridge internal constructor(
     private fun routes(selection: RouteSelection): List<Pair<DocumentedRoute, String>> =
         routerBeans().flatMap { bean ->
             bean.routerFunction.documentedRoutes()
+                .filter { selection.includes(it, bean.packageName) }
                 .map { it to MappingUtils.openApiPath(it.path) }
-                .filter { (_, path) -> selection.includes(path, bean.packageName) }
         }
 
     /** Fails if two different schemes have the same name, since `components/securitySchemes` can hold one. */

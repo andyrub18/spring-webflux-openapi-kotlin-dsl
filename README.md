@@ -78,9 +78,6 @@ Not supported yet:
 
 - `mutualTLS` security schemes, and optional security, which lets a route be called with or without
   credentials.
-- Selecting routes by media type or header: a group that sets `producesToMatch`, `consumesToMatch` or
-  `headersToMatch`, or a document the matching `springdoc.*` properties apply to, lists no documented
-  route, because the library doesn't read what a route produces, consumes or requires.
 
 ## Requirements
 
@@ -463,12 +460,26 @@ Each group lists the documented routes it selects, as springdoc selects controll
 - by package, with `packagesToScan` and `packagesToExclude`, matched against the package of the class that
   declares the route's router bean: the class of its `@Bean` method, or the bean's own class if it's a
   component. A package includes the packages inside it. The routes of a router bean registered in code,
-  such as with a `BeanRegistrar`, are listed whichever packages a group selects.
+  such as with a `BeanRegistrar`, are listed whichever packages a group selects;
+- by media type, with `producesToMatch` and `consumesToMatch`, matched against the media types the route's
+  `accept(...)` and `contentType(...)` predicates list, or else those of its nests. As in springdoc, a
+  route is selected only if its media types are exactly the group's: one with
+  `accept(APPLICATION_JSON, APPLICATION_XML)` isn't selected by `producesToMatch("application/json")`.
 
-As in springdoc, the `springdoc.paths-to-match`, `springdoc.paths-to-exclude`, `springdoc.packages-to-scan`
-and `springdoc.packages-to-exclude` properties apply to the default document too, and each one you set
-replaces what a group sets. Each group's document gets the [default security](#security) of your bridge
-bean.
+```kotlin
+GET("/exports", accept(MediaType.APPLICATION_JSON)) { ... }
+documents { ... } // in a group with producesToMatch("application/json")
+```
+
+A group that sets `headersToMatch` lists no documented route. springdoc lists none of its own functional
+routes there either, since Spring doesn't say which headers a route's predicates require.
+
+As in springdoc, the properties that select routes for the whole application apply to the default document
+too, and each one you set replaces what a group sets: `springdoc.paths-to-match`,
+`springdoc.paths-to-exclude`, `springdoc.packages-to-scan`, `springdoc.packages-to-exclude`,
+`springdoc.produces-to-match`, `springdoc.consumes-to-match` and `springdoc.headers-to-match`.
+
+Each group's document gets the [default security](#security) of your bridge bean.
 
 The auto-configuration adds the bridge to each group: if you exclude it, documented routes appear in the
 default document only.

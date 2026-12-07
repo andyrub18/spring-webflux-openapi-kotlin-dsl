@@ -36,9 +36,9 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `src/main/kotlin/dsl/ApiDsl.kt` | The `@DslMarker` that keeps a nested block from calling the enclosing block's functions |
 | `src/main/kotlin/model/` | The immutable specs the DSL produces: `OperationSpec`, `ParameterSpec`, `RequestBodySpec`, `ResponseSpec`, `HeaderSpec`, `MediaTypeSpec`, `ExampleSpec`, the security schemes (`SecuritySchemeSpec` and its subclasses), `SecurityRequirementSpec`, `DocumentSpec` |
 | `src/main/kotlin/webflux/Documents.kt` | `documents { }` for Spring's `router { }` and `coRouter { }`: builds the route's `OperationSpec` and stores it on the route as a Spring route attribute |
-| `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, and its `OperationSpec` |
+| `src/main/kotlin/webflux/DocumentedRoutes.kt` | Reads the documented routes of a `RouterFunction` with Spring's visitors: each route's method, its full path through its nests, the media types its `accept(...)` and `contentType(...)` predicates list, and its `OperationSpec` |
 | `src/main/kotlin/springdoc/OpenApiBridge.kt` | springdoc `OpenApiCustomizer`, registered by `OpenApiDslAutoConfiguration` unless the application declares its own: reads the application's router beans and writes each documented route the document selects into `paths`, on top of any operation springdoc already has for it, and adds the document's default security, in the default document and, through a customizer of its own for each, in the documents of `GroupedOpenApi` groups; checks at startup that each `documents { }` follows a route and that no two different security schemes have the same name. Also a swagger-core `ModelConverter`, which springdoc registers, that hands each type to `KotlinIntegerSchemas` |
-| `src/main/kotlin/springdoc/RouteSelection.kt` | Which documented routes a document lists: springdoc's path and package criteria, from the application's `springdoc.*` properties and a group's own, each property that is set replacing the group's, as in springdoc |
+| `src/main/kotlin/springdoc/RouteSelection.kt` | Which documented routes a document lists: springdoc's path, package and media type criteria, from the application's `springdoc.*` properties and a group's own, each property that is set replacing the group's, as in springdoc |
 | `src/main/kotlin/springdoc/RouterBeans.kt` | Reads the application's router beans in the order Spring matches them, each with the package of the class that declares it, from its bean definition |
 | `src/main/kotlin/springdoc/RouterOperationBridge.kt` | Converts specs into swagger-core model objects (`Operation`, `RequestBody`, `ApiResponse`, `Header`, `MediaType`), with the schemas of bodies, parameters and headers resolved by springdoc and examples added to `components/examples` |
 | `src/main/kotlin/springdoc/KotlinIntegerSchemas.kt` | Documents Kotlin's unsigned integers and `Byte` as integers in their own range, rather than as the JVM types they compile to: a model converter step that corrects a Kotlin class's properties and an unsigned type itself, and the correction `RouterOperationBridge` applies to the types the DSL declares |
@@ -87,8 +87,9 @@ as the Kotlin coding conventions recommend.
    so each spec is matched to its route, whose method and path come from its `RequestPredicate` and those
    of its nests. Its Spring path pattern is converted into an OpenAPI path template, and the route is kept
    if the document's criteria select it: those of the application's `springdoc.*` properties and, in a
-   group's document, the group's own, which select by path and by the package of the class that declares
-   the router bean. Each route kept is written into `paths`. If springdoc already has an operation for that
+   group's document, the group's own, which select by path, by the package of the class that declares
+   the router bean, and by the media types of the route's `accept(...)` and `contentType(...)`
+   predicates. Each route kept is written into `paths`. If springdoc already has an operation for that
    method and path, the spec is applied on top of it.
    `RouterOperationBridge` turns the spec into an `Operation`:
    - Each body's schema comes from springdoc's `SpringDocAnnotationsUtils.extractSchema`, which also adds
@@ -144,9 +145,15 @@ as the Kotlin coding conventions recommend.
   against the OpenAPI path template, as springdoc matches a controller's after `PathUtils.parsePath`, and
   packages against the package of the class that declares the router bean, as springdoc matches a
   controller's class (`AbstractOpenApiResource.isPathToMatch` and `isPackageToScan`). For each criterion,
-  the application's `springdoc.*` property, when set, replaces the group's, as there. springdoc also matches
-  what a route produces and consumes and the headers it requires, which a documented route doesn't give,
-  so a document that sets one of those criteria lists no documented route; the README's Status says so.
+  the application's `springdoc.*` property, when set, replaces the group's, as there. Media types are
+  matched as in `isConditionToMatch`: when a criterion is set, the route's media types must be exactly its
+  own. springdoc reads a functional route's media types from the `Visitor.header` calls Spring makes for
+  `accept(...)` and `contentType(...)` predicates, in `AbstractRouterFunctionVisitor`; `DocumentedRoutes`
+  reads the same calls, but a nest's media types apply only inside it, a route's own replace its nest's, and
+  a negated predicate gives none, where springdoc keeps a nest's for every route after it and ignores
+  negation. Spring makes no such call for other header predicates, which reach `Visitor.unknown`, so
+  springdoc has no headers for a functional route, and a document that selects by headers lists none of
+  its functional routes and no documented route.
 - **No global state.** A route's description lives on the route, as a Spring route attribute, and
   `OpenApiBridge` reads the routes from the application's router beans. So each application's document
   lists the routes it serves, and nothing needs clearing between applications or tests. Don't add

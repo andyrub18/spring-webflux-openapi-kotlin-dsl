@@ -13,10 +13,11 @@ installed a build from this repository.
 ### Added
 
 - springdoc's `GroupedOpenApi` groups list documented routes, whether declared as beans or with the
-  `springdoc.group-configs` properties: those whose path a group matches, and those whose router bean is
-  declared in a package it scans. springdoc's `springdoc.paths-to-*` and `springdoc.packages-to-*`
-  properties select the routes of the default document too. The auto-configuration adds the bridge to
-  each group, the application's own bridge included.
+  `springdoc.group-configs` properties: those whose path a group matches, those whose router bean is
+  declared in a package it scans, and those whose `accept(...)` and `contentType(...)` predicates list the
+  media types it selects. springdoc's properties that select routes, such as `springdoc.paths-to-match`,
+  select those of the default document too. The auto-configuration adds the bridge to each group, the
+  application's own bridge included.
 - Spring Boot auto-configuration, `OpenApiDslAutoConfiguration`: it registers `OpenApiBridge` with the
   application's `JsonMapper`, in a reactive web application with springdoc on, so applications no longer
   declare a bean. Declare it yourself with `OpenApiFactory.bridge(mapper) { }` to set what applies to the

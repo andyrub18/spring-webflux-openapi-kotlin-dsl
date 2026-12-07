@@ -207,6 +207,8 @@ class OpenApiIntegrationTest {
         fun metricsRoutes() = router {
             GET("/internal/metrics") { ServerResponse.ok().build() }
             documents { operationId = "getMetrics" }
+            GET("/exports", accept(MediaType.APPLICATION_JSON)) { ServerResponse.ok().build() }
+            documents { operationId = "listExports" }
         }
 
         @Bean
@@ -393,8 +395,8 @@ class OpenApiIntegrationTest {
     }
 
     @Test
-    fun `a group selecting a media type lists no documented route`() {
-        assertEquals(emptySet(), groupPaths("json"))
+    fun `a group selecting a media type lists the documented routes whose accept predicate lists it`() {
+        assertEquals(setOf("/exports"), groupPaths("json"))
     }
 
     @Test
@@ -412,7 +414,7 @@ class OpenApiIntegrationTest {
 
     @Test
     fun `the default document leaves out the documented routes springdoc's properties exclude`() {
-        assertEquals(setOf("/orders", "/orders/{id}", "/invoices", "/payments"), groupPaths(null))
+        assertEquals(setOf("/orders", "/orders/{id}", "/invoices", "/payments", "/exports"), groupPaths(null))
     }
 
     @Test
