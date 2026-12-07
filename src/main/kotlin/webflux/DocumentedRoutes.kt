@@ -4,7 +4,9 @@ import io.github.andyrub18.openapi.internal.MappingUtils
 import io.github.andyrub18.openapi.model.OperationSpec
 import io.github.andyrub18.openapi.model.ParameterLocation
 import org.springframework.core.io.Resource
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.server.HandlerFunction
 import org.springframework.web.reactive.function.server.RequestPredicate
 import org.springframework.web.reactive.function.server.RequestPredicates
@@ -14,13 +16,26 @@ import org.springframework.web.reactive.function.server.ServerRequest
 import reactor.core.publisher.Mono
 import java.util.function.Function
 
-/** A route documented with `documents { }`: an HTTP method, the route's full Spring path pattern and its spec. */
-internal data class DocumentedRoute(val method: HttpMethod, val path: String, val spec: OperationSpec)
+/**
+ * A route documented with `documents { }`: an HTTP method, the route's full Spring path pattern and its spec, and
+ * the media types it [produces] and [consumes], which its `accept(...)` and `contentType(...)` predicates list,
+ * as springdoc reads them from a functional route.
+ */
+internal data class DocumentedRoute(
+    val method: HttpMethod,
+    val path: String,
+    val spec: OperationSpec,
+    val produces: Set<String>,
+    val consumes: Set<String>,
+)
 
 /**
  * The routes of this router function documented with `documents { }`, in the order Spring matches them.
  * A route inside `nest` gets the nest's path in front of its own. A route that matches several methods or
  * paths, such as `GET("/a") or POST("/b")`, gives one [DocumentedRoute] for each.
+ *
+ * A route's media types are those of its nests, unless it lists its own, and an `or` adds up the media types of
+ * its alternatives. A negated predicate, such as `!accept(...)`, gives none.
  *
  * @throws IllegalStateException if a `documents { }` follows something other than a route, such as a
  * `nest`, or follows a route that matches every path or every HTTP method, or declares a path parameter
@@ -47,6 +62,9 @@ private class DocumentedRoutesVisitor : RouterFunctions.Visitor {
         val spec = takeSpec() ?: return
         val matches = (nests + listOf(predicate.matches()))
             .fold(listOf(Match.ANY)) { outer, inner -> outer.flatMap { o -> inner.mapNotNull { o.then(it) } } }
+        // The media types of each method and path, in the order of the matches: an `or` adds them up
+        val produces = LinkedHashMap<Pair<HttpMethod, String>, MutableSet<String>>()
+        val consumes = HashMap<Pair<HttpMethod, String>, MutableSet<String>>()
         for (match in matches) {
             val path = checkNotNull(match.path) {
                 "documents { } follows a route that matches every path, $predicate, so it has no path to be " +
@@ -63,7 +81,13 @@ private class DocumentedRoutesVisitor : RouterFunctions.Visitor {
                         "has no {${it.name}}"
                 )
             }
-            methods.forEach { routes += DocumentedRoute(it, path, spec) }
+            methods.forEach { method ->
+                produces.getOrPut(method to path) { linkedSetOf() } += match.produces.orEmpty()
+                consumes.getOrPut(method to path) { linkedSetOf() } += match.consumes.orEmpty()
+            }
+        }
+        produces.forEach { (key, types) ->
+            routes += DocumentedRoute(key.first, key.second, spec, types, consumes.getValue(key))
         }
     }
 
@@ -94,12 +118,20 @@ private class DocumentedRoutesVisitor : RouterFunctions.Visitor {
 }
 
 /**
- * Part of what a request predicate matches: some HTTP methods and a path pattern, each null when the
- * predicate doesn't restrict it.
+ * Part of what a request predicate matches: some HTTP methods, a path pattern, and the media types of its
+ * `accept(...)` and `contentType(...)` predicates, each null when the predicate doesn't restrict it.
  */
-private data class Match(val methods: Set<HttpMethod>?, val path: String?) {
+private data class Match(
+    val methods: Set<HttpMethod>? = null,
+    val path: String? = null,
+    val produces: Set<String>? = null,
+    val consumes: Set<String>? = null,
+) {
 
-    /** Requests matching both this and [other], or null if none can: a path in [other] replaces this one. */
+    /**
+     * Requests matching both this and [other], or null if none can: a path or media types in [other] replace this
+     * one's.
+     */
     fun and(other: Match): Match? {
         val methods = when {
             methods == null -> other.methods
@@ -107,7 +139,7 @@ private data class Match(val methods: Set<HttpMethod>?, val path: String?) {
             else -> methods intersect other.methods
         }
         if (methods != null && methods.isEmpty()) return null
-        return Match(methods, other.path ?: path)
+        return Match(methods, other.path ?: path, other.produces ?: produces, other.consumes ?: consumes)
     }
 
     /** Requests matching [inner] inside a nest that matches this: the paths add up. */
@@ -155,15 +187,28 @@ private class MatchVisitor : RequestPredicates.Visitor {
         Operator.NOT -> listOf(Match.ANY)
     }
 
-    override fun method(methods: Set<HttpMethod>) = add(listOf(Match(methods, null)))
+    override fun method(methods: Set<HttpMethod>) = add(listOf(Match(methods = methods)))
 
-    override fun path(pattern: String) = add(listOf(Match(null, pattern)))
+    override fun path(pattern: String) = add(listOf(Match(path = pattern)))
 
-    // Headers, media types, query parameters, extensions and versions don't restrict the method or path
+    /** Spring calls this for `accept(...)` and `contentType(...)` only: other header predicates are unknown. */
+    override fun header(name: String, value: String) = add(
+        listOf(
+            when (name) {
+                HttpHeaders.ACCEPT -> Match(produces = mediaTypes(value))
+                HttpHeaders.CONTENT_TYPE -> Match(consumes = mediaTypes(value))
+                else -> Match.ANY
+            },
+        ),
+    )
+
+    /** The media types in a header predicate's value: Spring gives one as it is, and several as `[a, b]`. */
+    private fun mediaTypes(value: String): Set<String> =
+        MediaType.parseMediaTypes(value.removeSurrounding("[", "]")).mapTo(linkedSetOf()) { it.toString() }
+
+    // Query parameters, extensions and versions don't restrict the method, path or media types
     @Deprecated("Spring deprecates path extension predicates, but its visitor still calls this for them")
     override fun pathExtension(extension: String) = add(listOf(Match.ANY))
-
-    override fun header(name: String, value: String) = add(listOf(Match.ANY))
 
     override fun queryParam(name: String, value: String) = add(listOf(Match.ANY))
 

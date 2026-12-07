@@ -52,6 +52,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.server.RouterFunction
+import org.springframework.web.reactive.function.server.RouterFunctionDsl
 import org.springframework.web.reactive.function.server.ServerResponse
 import org.springframework.web.reactive.function.server.router
 import tools.jackson.databind.ObjectMapper
@@ -1145,18 +1146,68 @@ class OpenApiBridgeTest {
         assertEquals(setOf("/orders"), document.paths())
     }
 
+    /** Adds a router built with [block], for routes with predicates that [documented] doesn't declare. */
+    private fun documentedRouter(block: RouterFunctionDsl.() -> Unit) {
+        routers += router(block)
+    }
+
     @Test
-    fun `a group selecting by media type or header lists no documented route`() {
-        documented(HttpMethod.GET, "/orders")
-        val json = MediaType.APPLICATION_JSON_VALUE
+    fun `a group selecting media types lists the routes that produce exactly those`() {
+        val json = MediaType.APPLICATION_JSON
+        val xml = MediaType.APPLICATION_XML
+        documentedRouter {
+            GET("/orders", accept(json)) { ServerResponse.ok().build() }
+            documents { operationId = "listOrders" }
+            GET("/reports", accept(json, xml)) { ServerResponse.ok().build() }
+            documents { operationId = "listReports" }
+            GET("/health") { ServerResponse.ok().build() }
+            documents { operationId = "health" }
+        }
 
-        val groups = listOf(
-            group { producesToMatch(json) },
-            group { consumesToMatch(json) },
-            group { headersToMatch("X-Version") },
+        assertEquals(setOf("/orders"), customise(group = group { producesToMatch(json.toString()) }).paths())
+        assertEquals(
+            setOf("/reports"),
+            customise(group = group { producesToMatch(json.toString(), xml.toString()) }).paths(),
         )
+    }
 
-        groups.forEach { assertEquals(emptySet(), customise(group = it).paths()) }
+    @Test
+    fun `a group selecting media types consumed lists the routes that consume exactly those`() {
+        documentedRouter {
+            POST("/orders", contentType(MediaType.APPLICATION_JSON)) { ServerResponse.ok().build() }
+            documents { operationId = "createOrder" }
+            POST("/uploads", contentType(MediaType.MULTIPART_FORM_DATA)) { ServerResponse.ok().build() }
+            documents { operationId = "upload" }
+        }
+
+        val document = customise(group = group { consumesToMatch(MediaType.APPLICATION_JSON_VALUE) })
+
+        assertEquals(setOf("/orders"), document.paths())
+    }
+
+    @Test
+    fun `a group selecting headers lists no documented route, as springdoc lists no functional route`() {
+        documentedRouter {
+            GET("/orders", headers { it.firstHeader("X-Version") == "1" }) { ServerResponse.ok().build() }
+            documents { operationId = "listOrders" }
+        }
+
+        assertEquals(emptySet(), customise(group = group { headersToMatch("X-Version=1") }).paths())
+    }
+
+    @Test
+    fun `the application's springdoc properties select by media type too, replacing a group's own`() {
+        documentedRouter {
+            GET("/orders", accept(MediaType.APPLICATION_JSON)) { ServerResponse.ok().build() }
+            documents { operationId = "listOrders" }
+            GET("/orders.xml", accept(MediaType.APPLICATION_XML)) { ServerResponse.ok().build() }
+            documents { operationId = "listOrdersAsXml" }
+        }
+        val properties = SpringDocConfigProperties().apply { producesToMatch = listOf(MediaType.APPLICATION_XML_VALUE) }
+
+        assertEquals(setOf("/orders.xml"), customise(properties = properties).paths())
+        val group = group { producesToMatch(MediaType.APPLICATION_JSON_VALUE) }
+        assertEquals(setOf("/orders.xml"), customise(properties = properties, group = group).paths())
     }
 
     @Test

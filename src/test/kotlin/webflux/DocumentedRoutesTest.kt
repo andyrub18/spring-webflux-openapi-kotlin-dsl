@@ -177,6 +177,83 @@ class DocumentedRoutesTest {
         assertEquals(listOf("GET /orders listOrders", "GET /invoices listInvoices"), orders.and(invoices).listed())
     }
 
+    // ── media types, which springdoc's groups select by ──────────────────────
+
+    /** Each documented route as "METHOD path produces [...] consumes [...]". */
+    private fun RouterFunction<*>.mediaTypes(): List<String> =
+        documentedRoutes().map { "${it.method.name()} ${it.path} produces ${it.produces} consumes ${it.consumes}" }
+
+    @Test
+    fun `a route produces the media types its accept predicate lists, and consumes those of contentType`() {
+        val routes = router {
+            GET("/orders", accept(MediaType.APPLICATION_JSON)) { ServerResponse.ok().build() }
+            documents { operationId = "listOrders" }
+            POST("/orders", contentType(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML)) {
+                ServerResponse.ok().build()
+            }
+            documents { operationId = "createOrder" }
+            GET("/health") { ServerResponse.ok().build() }
+            documents { operationId = "health" }
+        }
+
+        assertEquals(
+            listOf(
+                "GET /orders produces [application/json] consumes []",
+                "POST /orders produces [] consumes [application/json, application/xml]",
+                "GET /health produces [] consumes []",
+            ),
+            routes.mediaTypes(),
+        )
+    }
+
+    @Test
+    fun `a nest's media types apply to the routes inside it, unless a route has its own`() {
+        val routes = router {
+            (path("/orders") and accept(MediaType.APPLICATION_JSON)).nest {
+                GET("") { ServerResponse.ok().build() }
+                documents { operationId = "listOrders" }
+                GET("/export", accept(MediaType.TEXT_PLAIN)) { ServerResponse.ok().build() }
+                documents { operationId = "exportOrders" }
+            }
+            GET("/invoices") { ServerResponse.ok().build() }
+            documents { operationId = "listInvoices" }
+        }
+
+        assertEquals(
+            listOf(
+                "GET /orders produces [application/json] consumes []",
+                "GET /orders/export produces [text/plain] consumes []",
+                "GET /invoices produces [] consumes []",
+            ),
+            routes.mediaTypes(),
+        )
+    }
+
+    @Test
+    fun `a route accepting either of two media types produces both, and is listed once`() {
+        val routes = router {
+            GET("/orders", accept(MediaType.APPLICATION_JSON) or accept(MediaType.APPLICATION_XML)) {
+                ServerResponse.ok().build()
+            }
+            documents { operationId = "listOrders" }
+        }
+
+        assertEquals(
+            listOf("GET /orders produces [application/json, application/xml] consumes []"),
+            routes.mediaTypes(),
+        )
+    }
+
+    @Test
+    fun `a negated media type isn't one the route produces`() {
+        val routes = router {
+            GET("/orders", !accept(MediaType.APPLICATION_XML)) { ServerResponse.ok().build() }
+            documents { operationId = "listOrders" }
+        }
+
+        assertEquals(listOf("GET /orders produces [] consumes []"), routes.mediaTypes())
+    }
+
     // ── documents in the wrong place ─────────────────────────────────────────
 
     @Test
