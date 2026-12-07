@@ -1,6 +1,12 @@
 public final class io/github/andyrub18/openapi/autoconfigure/OpenApiDslAutoConfiguration {
+	public static final field Companion Lio/github/andyrub18/openapi/autoconfigure/OpenApiDslAutoConfiguration$Companion;
 	public fun <init> ()V
 	public final fun openApiBridge (Ltools/jackson/databind/json/JsonMapper;)Lio/github/andyrub18/openapi/springdoc/OpenApiBridge;
+	public static final fun openApiBridgeGroups (Lorg/springframework/beans/factory/ObjectProvider;Lorg/springframework/beans/factory/ObjectProvider;)Lorg/springframework/beans/factory/config/BeanPostProcessor;
+}
+
+public final class io/github/andyrub18/openapi/autoconfigure/OpenApiDslAutoConfiguration$Companion {
+	public final fun openApiBridgeGroups (Lorg/springframework/beans/factory/ObjectProvider;Lorg/springframework/beans/factory/ObjectProvider;)Lorg/springframework/beans/factory/config/BeanPostProcessor;
 }
 
 public abstract interface annotation class io/github/andyrub18/openapi/dsl/ApiDsl : java/lang/annotation/Annotation {

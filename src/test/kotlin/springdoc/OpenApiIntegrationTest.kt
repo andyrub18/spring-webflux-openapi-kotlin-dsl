@@ -18,16 +18,20 @@ import io.github.andyrub18.openapi.fixtures.TestRequestDto
 import io.github.andyrub18.openapi.fixtures.TestResponseDto
 import io.github.andyrub18.openapi.fixtures.TestStatus
 import io.github.andyrub18.openapi.fixtures.TestTotalDto
+import io.github.andyrub18.openapi.fixtures.billing.BillingRoutes
+import io.github.andyrub18.openapi.fixtures.orders.OrderRoutes
 import io.github.andyrub18.openapi.model.ApiKeyLocation
 import io.github.andyrub18.openapi.webflux.documents
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
+import org.springdoc.core.models.GroupedOpenApi
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
@@ -190,6 +194,44 @@ class OpenApiIntegrationTest {
         }
     }
 
+    /**
+     * An application whose document is split into springdoc groups: by path, by the package of the router
+     * beans' classes, and by media type, with `GroupedOpenApi` beans, and by path with springdoc's properties
+     * ([groupedAppProperties]).
+     */
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    @Import(OrderRoutes::class, BillingRoutes::class)
+    class GroupedApp {
+        @Bean
+        fun metricsRoutes() = router {
+            GET("/internal/metrics") { ServerResponse.ok().build() }
+            documents { operationId = "getMetrics" }
+        }
+
+        @Bean
+        fun ordersGroup(): GroupedOpenApi = GroupedOpenApi.builder().group("orders").pathsToMatch("/orders/**").build()
+
+        @Bean
+        fun billingGroup(): GroupedOpenApi =
+            GroupedOpenApi.builder().group("billing").packagesToScan(BillingRoutes::class.java.packageName).build()
+
+        @Bean
+        fun jsonGroup(): GroupedOpenApi =
+            GroupedOpenApi.builder().group("json").producesToMatch(MediaType.APPLICATION_JSON_VALUE).build()
+
+        @Bean
+        fun openApiBridge(mapper: JsonMapper): OpenApiBridge = OpenApiFactory.bridge(mapper) {
+            security(bearer)
+        }
+    }
+
+    private val groupedAppProperties = arrayOf(
+        "springdoc.group-configs[0].group=invoices",
+        "springdoc.group-configs[0].paths-to-match=/invoices/**",
+        "springdoc.paths-to-exclude=/internal/**",
+    )
+
     @SpringBootConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     class MisplacedDocumentsApp {
@@ -226,10 +268,11 @@ class OpenApiIntegrationTest {
         block: (ConfigurableApplicationContext) -> T,
     ): T = start(application, *properties).use(block)
 
-    private fun fetchDocument(context: ConfigurableApplicationContext): JsonNode {
+    /** The document at [path]: the default one, or a group's at `/v3/api-docs/{group}`. */
+    private fun fetchDocument(context: ConfigurableApplicationContext, path: String = "/v3/api-docs"): JsonNode {
         val port = context.environment.getRequiredProperty("local.server.port")
         val response = HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI("http://localhost:$port/v3/api-docs")).build(),
+            HttpRequest.newBuilder(URI("http://localhost:$port$path")).build(),
             HttpResponse.BodyHandlers.ofString(),
         )
         assertEquals(200, response.statusCode(), response.body())
@@ -240,10 +283,22 @@ class OpenApiIntegrationTest {
     private lateinit var document: JsonNode
     private val paths get() = document.path("paths")
 
+    /**
+     * The documents [GroupedApp] serves, by group, the default one under `null`. They're read as soon as it has
+     * started, as [document] is, since closing any application stops the Reactor Netty threads that all the
+     * servers in the JVM share.
+     */
+    private lateinit var groupedDocuments: Map<String?, JsonNode>
+
     @BeforeAll
     fun start() {
         context = start(DocumentedApp::class.java)
         document = fetchDocument(context)
+        groupedDocuments = withApplication(GroupedApp::class.java, *groupedAppProperties) { grouped ->
+            listOf(null, "orders", "invoices", "billing", "json").associateWith { group ->
+                fetchDocument(grouped, if (group == null) "/v3/api-docs" else "/v3/api-docs/$group")
+            }
+        }
     }
 
     @AfterAll
@@ -315,6 +370,57 @@ class OpenApiIntegrationTest {
         val jackson = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration"
         withApplication(OtherApp::class.java, "spring.autoconfigure.exclude=$jackson") { other ->
             assertEquals(emptyMap(), other.getBeansOfType(OpenApiBridge::class.java))
+        }
+    }
+
+    // ── groups ────────────────────────────────────────────────────────────────
+
+    private fun groupPaths(group: String?): Set<String> = groupedDocuments.getValue(group).path("paths").names().toSet()
+
+    @Test
+    fun `a group lists the documented routes whose path it matches`() {
+        assertEquals(setOf("/orders", "/orders/{id}"), groupPaths("orders"))
+    }
+
+    @Test
+    fun `a group configured with springdoc's properties lists the documented routes it matches`() {
+        assertEquals(setOf("/invoices"), groupPaths("invoices"))
+    }
+
+    @Test
+    fun `a group selecting packages lists the routes of the router beans whose class is in them`() {
+        assertEquals(setOf("/invoices", "/payments"), groupPaths("billing"))
+    }
+
+    @Test
+    fun `a group selecting a media type lists no documented route`() {
+        assertEquals(emptySet(), groupPaths("json"))
+    }
+
+    @Test
+    fun `a group's document has the default security, and Kotlin integers in their own range`() {
+        val document = groupedDocuments.getValue("orders")
+        assertEquals("""[{"bearerAuth":[]}]""", document.path("security").toString())
+        val id = document.path("paths").path("/orders/{id}").path("get").path("parameters").path(0)
+        assertJsonEquals(
+            """{"name":"id","in":"path","required":true,""" +
+                """"schema":{"type":"integer","format":"uint32","minimum":0,"maximum":4294967295}}""",
+            id.toString(),
+        )
+        assertEquals(emptyList(), missingPathParameters(document))
+    }
+
+    @Test
+    fun `the default document leaves out the documented routes springdoc's properties exclude`() {
+        assertEquals(setOf("/orders", "/orders/{id}", "/invoices", "/payments"), groupPaths(null))
+    }
+
+    @Test
+    fun `groups list documented routes with the bridge the library configures too`() {
+        val group = arrayOf("springdoc.group-configs[0].group=reports", "springdoc.group-configs[0].paths-to-match=/**")
+        withApplication(OtherApp::class.java, *group) { other ->
+            val paths = fetchDocument(other, "/v3/api-docs/reports").path("paths")
+            assertEquals(listOf("/reports"), paths.names())
         }
     }
 

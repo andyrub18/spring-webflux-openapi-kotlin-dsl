@@ -70,16 +70,17 @@ every route that accepts the same body.
 ## Status
 
 What works: the DSL, and routes documented in Spring's `router { }` and `coRouter { }`, nests and
-predicates included, in `/v3/api-docs` with their operation ID, summary, description, tags, parameters,
-security requirements, responses with their headers, request and response bodies with their schemas, and
-named examples.
+predicates included, in `/v3/api-docs` and the documents of springdoc's [groups](#groups) with their
+operation ID, summary, description, tags, parameters, security requirements, responses with their headers,
+request and response bodies with their schemas, and named examples.
 
 Not supported yet:
 
 - `mutualTLS` security schemes, and optional security, which lets a route be called with or without
   credentials.
-- `GroupedOpenApi` groups: documented routes appear in the default document only, because springdoc
-  runs a group's own customizers, not the library's.
+- Selecting routes by media type or header: a group that sets `producesToMatch`, `consumesToMatch` or
+  `headersToMatch`, or a document the matching `springdoc.*` properties apply to, lists no documented
+  route, because the library doesn't read what a route produces, consumes or requires.
 
 ## Requirements
 
@@ -444,6 +445,33 @@ coRouter {
     documents(getOrder)
 }
 ```
+
+### Groups
+
+Documented routes appear in the documents of springdoc's `GroupedOpenApi` groups, whether you declare the
+groups as beans or with the `springdoc.group-configs` properties:
+
+```kotlin
+@Bean
+fun ordersGroup(): GroupedOpenApi = GroupedOpenApi.builder().group("orders").pathsToMatch("/orders/**").build()
+```
+
+Each group lists the documented routes it selects, as springdoc selects controllers:
+
+- by path, with `pathsToMatch` and `pathsToExclude`, matched against the path the document lists:
+  `/orders/{id}` for a route declared as `/orders/{id:\d+}`;
+- by package, with `packagesToScan` and `packagesToExclude`, matched against the package of the class that
+  declares the route's router bean: the class of its `@Bean` method, or the bean's own class if it's a
+  component. A package includes the packages inside it. The routes of a router bean registered in code,
+  such as with a `BeanRegistrar`, are listed whichever packages a group selects.
+
+As in springdoc, the `springdoc.paths-to-match`, `springdoc.paths-to-exclude`, `springdoc.packages-to-scan`
+and `springdoc.packages-to-exclude` properties apply to the default document too, and each one you set
+replaces what a group sets. Each group's document gets the [default security](#security) of your bridge
+bean.
+
+The auto-configuration adds the bridge to each group: if you exclude it, documented routes appear in the
+default document only.
 
 ## Changes and upgrading
 

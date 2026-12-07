@@ -32,6 +32,9 @@ dependencies {
 
     // Compile against SpringDoc extension points without forcing starter runtime on consumers
     compileOnly("org.springdoc:springdoc-openapi-starter-common:$springdocVersion")
+    // springdoc's WebFlux resource for GroupedOpenApi groups, which the auto-configuration adds the bridge's
+    // customizers to: the springdoc WebFlux starters bring it
+    compileOnly("org.springdoc:springdoc-openapi-starter-webflux-api:$springdocVersion")
 
     // The auto-configuration that registers the bridge: springdoc's starter brings Spring Boot's autoconfigure
     compileOnly("org.springframework.boot:spring-boot-autoconfigure:$springBootVersion")
