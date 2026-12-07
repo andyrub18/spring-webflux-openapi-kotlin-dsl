@@ -20,6 +20,7 @@ on, and how changes are made. For what the library does and how to use it, see t
 | `./gradlew build` | Compile, test, check the public API against `api/` and package |
 | `./gradlew updateKotlinAbi` | Record the public API in `api/spring-webflux-openapi-kotlin-dsl.api` after changing it |
 | `./gradlew publishToMavenLocal` | Install into `~/.m2` to try the library from another project |
+| `./gradlew dokkaGeneratePublicationHtml` | Generate the API reference, which the javadoc jar holds, into `build/dokka/html` |
 
 ## Layout
 
@@ -275,5 +276,39 @@ as the Kotlin coding conventions recommend.
 
 ## Releasing
 
-Not set up yet: publishing to Maven Central, with signing and complete POM metadata, will come with the
-build fixes. Credentials never go into this repository; they belong in `~/.gradle/gradle.properties`.
+Releases are published to Maven Central from the maintainer's machine by the `com.vanniktech.maven.publish`
+plugin, which uploads them through Sonatype's Central Portal. The POM comes from the `POM_*` properties in
+`gradle.properties`, and the javadoc jar holds the API reference Dokka generates. Central requires every file
+to be signed: the build signs only when a key is configured, so that `publishToMavenLocal` works without one,
+and `checkSigningKey` stops an upload without one.
+
+### One-time setup
+
+1. Sign in to [central.sonatype.com](https://central.sonatype.com) with the `andyrub18` GitHub account, which
+   verifies the `io.github.andyrub18` namespace, and
+   [generate a user token](https://central.sonatype.org/publish/generate-portal-token/).
+2. Create a GPG key and publish its public key, which Central checks the signatures against:
+   ```shell
+   gpg --quick-gen-key 'Your Name <you@example.com>' rsa3072 sign never
+   gpg --keyserver keyserver.ubuntu.com --send-keys <key id>
+   ```
+3. Put the token and the key in `~/.gradle/gradle.properties`, never in this repository. The key goes on one
+   line, without its armor, as
+   `gpg --export-secret-keys --armor <key id> | grep -v '\-\-' | grep -v '^=.' | tr -d '\n'` prints it:
+   ```properties
+   mavenCentralUsername=<the token's username>
+   mavenCentralPassword=<the token's password>
+   signingInMemoryKey=<the key, on one line>
+   signingInMemoryKeyPassword=<its passphrase>
+   ```
+   Add `signingInMemoryKeyId` only to sign with a subkey.
+
+### Each release
+
+1. Open a pull request that sets `version` in `build.gradle.kts`, moves the CHANGELOG's **Unreleased**
+   entries under the version and its date, and points the README's Installation at Maven Central. Merge it.
+2. Tag the merge commit `v<version>` and push the tag.
+3. From a clean checkout of the tag, run `./gradlew clean build publishToMavenCentral`. The plugin uploads the
+   deployment at the end of the build, only if every task passed, and waits until Central has validated it.
+4. On [central.sonatype.com](https://central.sonatype.com), check the deployment's files, then publish it, or
+   drop it to start again. A published version can't be changed or deleted.
