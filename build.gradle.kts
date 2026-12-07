@@ -1,9 +1,15 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    `maven-publish`
-    id("org.jetbrains.dokka") version "2.0.0"
+    // The API reference, published as the javadoc jar
+    id("org.jetbrains.dokka") version "2.3.0"
+    // Publishes to Maven Central through its Central Portal, with the POM from the POM_* properties in
+    // gradle.properties
+    id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
 group = "io.github.andyrub18"
@@ -19,11 +25,6 @@ val springBootVersion        = "4.0.1"
 
 repositories {
     mavenCentral()
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar() // Dokka will generate javadoc JAR
 }
 
 dependencies {
@@ -65,19 +66,34 @@ dependencies {
     testImplementation("io.projectreactor:reactor-test")
 }
 
-tasks.javadoc { enabled = false }
+// Maven Central requires every file to be signed. The build signs only when a key is configured, in
+// ~/.gradle/gradle.properties, so that publishToMavenLocal works without one
+val signingKeyConfigured = listOf("signingInMemoryKey", "signing.keyId").any {
+    !providers.gradleProperty(it).orNull.isNullOrBlank()
+}
 
-publishing {
-    publications {
-        create<MavenPublication>("mavenJava") {
-            from(components["java"])
+mavenPublishing {
+    // Uploaded at the end of the build, and left for the maintainer to publish on central.sonatype.com once
+    // Central has validated it
+    publishToMavenCentral()
+    if (signingKeyConfigured) signAllPublications()
+    configure(KotlinJvm(JavadocJar.Dokka("dokkaGeneratePublicationHtml"), SourcesJar.Sources()))
+}
 
-            // Explicitly set coordinates
-            groupId = "io.github.andyrub18"
-            artifactId = "spring-webflux-openapi-kotlin-dsl"
-            version = project.version.toString()
+// The plugin uploads at the end of the build only if no task failed, so this stops an unsigned upload
+val checkSigningKey by tasks.registering {
+    group = "publishing"
+    description = "Fails unless a signing key is configured, as publishing to Maven Central requires"
+    val configured = signingKeyConfigured
+    doLast {
+        check(configured) {
+            "No signing key: set signingInMemoryKey and signingInMemoryKeyPassword in ~/.gradle/gradle.properties, " +
+                "as CONTRIBUTING's Releasing section describes"
         }
     }
+}
+tasks.withType<PublishToMavenRepository>().configureEach {
+    if (name.endsWith("ToMavenCentralRepository")) dependsOn(checkSigningKey)
 }
 
 kotlin {
